@@ -48,7 +48,7 @@ Restore purchases sends every current Remove Ads purchase on the store account t
 ## What we ask of the backend team
 
 1. ~~Publish the Test route~~ (live 2026-12-01). **Switch on the Production route** once the store release is approved.
-2. **Store access:** the backend's server checks purchases only in its own App Store Connect and Play Console. Avalanche Run is in the Zero Chill organisation Play Console (owner, 2026-12-01), the one they use; we asked them to confirm their service account sees the new app (an account added per app doesn't see apps created later; it needs View financial data and Manage orders). The Apple team is still to tell them. Until they confirm, every `iap_verify` fails and purchases stay unfinished.
+2. **Store access:** the backend's server checks purchases only in its own App Store Connect and Play Console. Avalanche Run is in the Zero Chill organisation Play Console (owner, 2026-12-01), the one they use; **their service account sees Avalanche Run (confirmed by the backend team, 2026-12-01).** The Apple team is still to tell them about the App Store side.
 3. **App Review account:** send them the zerochill.com account given to App Review, before the iOS submission.
 4. ~~**IAP-2:**~~ the five Shard packs, crediting the shared Shards wallet. **Answered 2026-12-01:**
    - **Live on the Test route.**
@@ -68,10 +68,10 @@ The backend team has noted (2026-12-01) that Avalanche Run keeps the optional re
 
 ## Next step (2026-12-01)
 
-Waiting for the backend team to confirm their Google access to Avalanche Run (item 2). Then the license-tester test on an Android device or BlueStacks with the signed v0.0.1 (build 2) release APK (it matches the Play upload; the debug APK has another key): open Shop › Shards, the owner taps the price and Buy in Google's sheet themselves, then check the grant, the acknowledgement, banner and ads between runs off, reward videos still on, then restart and Restore with no second grant.
+The backend's Google access is confirmed (item 2), so the next step is the license-tester test on an Android device or BlueStacks with the signed v0.0.1 (build 2) release APK (it matches the Play upload; the debug APK has another key): open Shop › Shards, the owner taps the price and Buy in Google's sheet themselves, then check the grant, the acknowledgement, banner and ads between runs off, reward videos still on, then restart and Restore with no second grant.
 
 ## Known gaps
 
-- Tested 2026-12-01 on BlueStacks with the signed v0.0.1 (build 2): Google Play returns `avalanche_remove_ads` with its local price (₱715.00). No purchase yet: it waits for the backend's Play Console access (item 2 above), so grant, acknowledge and Restore are unverified.
+- Tested 2026-12-01 on BlueStacks with the signed v0.0.1 (build 2): Google Play returns `avalanche_remove_ads` with its local price (₱715.00). No purchase yet, so grant, acknowledge and Restore are unverified (the backend's Play Console access was confirmed afterwards, 2026-12-01).
 - The iOS side is uncompiled until the Mac build, as with the ads plugin.
 - A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.
