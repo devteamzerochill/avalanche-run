@@ -66,12 +66,26 @@ The backend team has noted (2026-12-01) that Avalanche Run keeps the optional re
 - **App Store Connect:** create `avalanche_remove_ads` ($9.99, non-consumable) and a sandbox account.
 - **Shard packs:** create the five consumables in Play Console and App Store Connect: `avalanche_shards_500` ($4.99), `avalanche_shards_1500` ($14.99), `avalanche_shards_2500` ($24.99), `avalanche_shards_5000` ($49.99), `avalanche_shards_10000` ($99.99). **Google Play: created 2026-12-02**, so `CONFIG.store.packsOn` is on (owner, 2026-12-01: on once the products exist). App Store Connect: still to create before an iOS release. The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
 
-## Next step (2026-12-01)
+## First real purchase (2026-12-02)
 
-The backend's Google access is confirmed (item 2), so the next step is the license-tester test on an Android device or BlueStacks with the signed v0.0.1 (build 2) release APK (it matches the Play upload; the debug APK has another key): open Shop › Shards, the owner taps the price and Buy in Google's sheet themselves, then check the grant, the acknowledgement, banner and ads between runs off, reward videos still on, then restart and Restore with no second grant.
+Remove Ads bought by a license tester on BlueStacks Air (Mac) with the signed v0.0.1 (build 2) release APK of this branch, against the Test route:
+- **Google Play** sold `avalanche_remove_ads` (test order `GPA.3315-4784-6432-66744`), carrying the backend's account token as the obfuscated account id.
+- **Backend** (read-only check on the live database): one `iap_purchases` row, status `granted`, env `test`; one `no_ads` entitlement, not revoked.
+- **In the game:** Remove Ads shows Owned; after a restart, Restore purchases says restored and the backend logs only a `restore` event (no second purchase or entitlement); the banner and the ads between runs are off and the "Watch a video" reward button still shows (owner, 2026-12-02).
+
+What it took to get there:
+- **Fixed:** calls to website routes no longer send the database's `apikey` header. The route's CORS allows only Authorization and Content-Type from the app, so the WebView blocked `iap_owned` and checkout never opened.
+- **Fixed:** "Payment received" no longer shows when the server can't be reached before checkout (nothing was charged then): new `store.server` message.
+- **Play setup:** Google answers `ITEM_UNAVAILABLE` (code 4, "item could not be found") until the tester account is opted in to Internal testing and Play has made the app visible to it, which took about 20 minutes here after opting in. The sideloaded APK could buy once that happened.
+
+## Next step
+
+- **Acknowledgement:** not seen directly (a release build doesn't log it). Ask the backend team to read the order's acknowledgement state from Google, or check Play Console › Order management after 3 days: an unacknowledged purchase is refunded automatically.
+- **A Shard pack purchase** (packs are on since 2026-12-02): check `credited` and `balance`, and that the pack is consumed so it can be bought again.
+- **App Store:** create the six products and a sandbox account, then compile and test the iOS side on this Mac.
 
 ## Known gaps
 
-- Tested 2026-12-01 on BlueStacks with the signed v0.0.1 (build 2): Google Play returns `avalanche_remove_ads` with its local price (₱715.00). No purchase yet, so grant, acknowledge and Restore are unverified (the backend's Play Console access was confirmed afterwards, 2026-12-01).
+- The acknowledgement of the first purchase is unconfirmed (see Next step). No Shard pack bought yet.
 - The iOS side is uncompiled until the Mac build, as with the ads plugin.
 - A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.
