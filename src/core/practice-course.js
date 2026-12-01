@@ -27,7 +27,8 @@ export class PracticeCourse extends Course {
     let x = sim.x;
     if (kind === 'log') x += sim.vx * 0.3; // Lead the rider coming out of the carve.
     if (kind === 'dash') x += sim.x > 0 ? -2.6 : 2.6;
-    const d = sim.dist + Math.max(36, sim.v * 2);
+    // Place each exercise beyond the visible props, including on retries.
+    const d = sim.dist + CONFIG.lane.viewDist + 80;
     // Drop passed props behind the camera, keeping the collision cursor valid.
     this.entities = this.entities.filter(e => e.d1 >= sim.dist - 45);
     sim.first = 0;

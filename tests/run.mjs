@@ -49,34 +49,45 @@ test('practice: stay safe, retry each lesson, and celebrate on a clear runout', 
   const sim = new Sim(2, { practice: true });
   const course = sim.practice;
   const earned = [];
-  function ride(seconds, controls) {
-    for (let i = 0; i < Math.round(seconds / dt); i++) {
+  function rideUntil(reached, controls) {
+    for (let i = 0; i < 60 / dt && !reached(); i++) {
+      const previous = course.target;
+      const start = sim.dist;
       sim.step(controls());
+      ok(sim.dist > start, 'the practice rider keeps moving');
+      if (course.target && course.target !== previous) {
+        ok(course.target.d0 > sim.dist + CONFIG.lane.viewDist + 40, 'new props start beyond draw distance');
+      }
       for (const e of sim.events) if (e.type === 'practiceSkill') earned.push(e.skill);
       sim.events.length = 0;
     }
+    ok(reached(), 'expected practice checkpoint within a minute');
   }
-  const straight = () => ({ tx: 0 });
-  ride(60, straight);
+  run(sim, 60, { tx: 0 });
   eq(course.skill, 'carve');
   eq(sim.phase, 'ride');
   eq(course.entities.length, 0);
-  ride(0.5, () => ({ tx: 2 }));
+  rideUntil(() => course.skill === 'jump', () => ({ tx: 2 }));
+  const firstLog = course.target;
+  rideUntil(() => course.target !== firstLog, () => ({ tx: firstLog.x }));
+  ok(firstLog.hit && sim.dist > firstLog.d1, 'ride through the missed log');
+  const secondLog = course.target;
+  rideUntil(() => course.target !== secondLog, () => ({ tx: secondLog.x >= 0 ? -7 : 7 }));
   eq(course.skill, 'jump');
-  ride(10, () => ({ tx: course.target.x }));
-  ok(course.jumpTime(sim) > 0.28 && course.jumpTime(sim) < 0.4, 'wait at takeoff');
-  eq(course.skill, 'jump');
-  ride(1, () => ({ tx: course.target.x, jump: course.skill === 'jump' && !sim.air }));
-  eq(sim.stats.stumbles, 0);
-  eq(course.skill, 'grab');
+  eq(sim.stats.cleanJumps, 0);
+  rideUntil(() => course.skill === 'grab', () => ({
+    tx: course.target.x, jump: !sim.air && course.jumpTime(sim) <= 0.4,
+  }));
+  eq(sim.stats.cleanJumps, 1);
   const firstRamp = course.target;
-  ride(8, () => ({ tx: course.target.x, grab: true }));
+  rideUntil(() => course.target !== firstRamp, () => ({ tx: firstRamp.x, grab: true }));
   eq(course.skill, 'grab', 'holding through landing must retry');
-  ok(course.target !== firstRamp);
-  ride(10, () => ({
-    tx: course.skill === 'dash' ? (course.target.x >= 0 ? -7 : 7) : course.target.x,
+  rideUntil(() => course.skill === 'dash', () => ({
+    tx: course.target.x,
     grab: sim.air && sim.timeToLand() > 0.2,
   }));
+  const firstPad = course.target;
+  rideUntil(() => course.target !== firstPad, () => ({ tx: firstPad.x >= 0 ? -7 : 7 }));
   eq(course.skill, 'dash', 'missing pads must keep offering the dash lesson');
   eq(earned.slice(0, 3).join(), 'carve,jump,grab');
   ok(course.entities.every(e => ['log', 'ramp', 'dash'].includes(e.kind)));
@@ -85,7 +96,7 @@ test('practice: stay safe, retry each lesson, and celebrate on a clear runout', 
 test('practice: dash ends with three seconds of clear snow', () => {
   const sim = new Sim(2, { practice: true });
   const course = sim.practice;
-  for (let i = 0; i < 1800 && !course.finishAt; i++) {
+  for (let i = 0; i < 60 / dt && !course.finishAt; i++) {
     sim.step({
       tx: course.target?.x ?? 2,
       jump: course.skill === 'jump' && !sim.air && course.jumpTime(sim) <= 0.4,

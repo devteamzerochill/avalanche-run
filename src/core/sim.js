@@ -189,11 +189,6 @@ export class Sim {
     if (this.v > this.stats.topSpeed) this.stats.topSpeed = this.v;
     const prevDist = this.dist;
     this.dist += this.v * dt;
-    // Wait at the safe takeoff point so even a late first response clears the log.
-    if (this.practice?.skill === 'jump' && !this.air && !input.jump && !this.practice.target.hit &&
-        prevDist < this.practice.target.d && this.practice.jumpTime(this) <= 0.32) {
-      this.dist = Math.max(prevDist, this.practice.target.d - this.v * 0.32);
-    }
 
     // --- avalanche ---
     const AV = CONFIG.avalanche;
