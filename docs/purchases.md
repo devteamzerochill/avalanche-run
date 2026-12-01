@@ -78,6 +78,8 @@ What it took to get there:
 - **Fixed:** "Payment received" no longer shows when the server can't be reached before checkout (nothing was charged then): new `store.server` message.
 - **Play setup:** Google answers `ITEM_UNAVAILABLE` (code 4, "item could not be found") until the tester account is opted in to Internal testing and Play has made the app visible to it, which took about 20 minutes here after opting in. The sideloaded APK could buy once that happened.
 
+**Restore on a fresh install (same day):** the app uninstalled (all its data gone) and reinstalled. After signing in, Remove Ads showed Owned straight away from `iap_owned`; Restore purchases said restored and the backend logged one more `restore` event (01:04:20 local) with no new purchase or entitlement (still one `no_ads`). Shard packs are not restored, as intended.
+
 **Shard pack (same day, same setup, packs on):**
 - Google sold `avalanche_shards_500` twice (orders `GPA.3351-4626-4785-63810` and `GPA.3336-9494-4693-27016`). Each was granted once by the backend, so the game **consumes** packs correctly and they can be bought again.
 - **No Shards were credited:** both `iap_events` rows have `balance_change` 0 and the wallet stayed at 1,830. On the Test route the other games credit a separate test balance (`bramble_test_shards`, `wreck_test_shards`, `lrl_test_shards`); Avalanche Run has none, so the backend team was asked where its test Shards go and what `credited`/`balance` the reply carries.
