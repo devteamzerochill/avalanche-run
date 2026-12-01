@@ -450,8 +450,7 @@ class Game {
       if (this.host.profile) rollDay(this.profile, utcDay());
       else reward = startRun(this.profile, utcDay());
     }
-    // The opening log, ramp and first dash pad are repeatable on this practice mountain.
-    this.newSim(practice ? 2 : undefined, practice ? { timeCap: 45 } : undefined);
+    this.newSim(practice ? 2 : undefined, practice ? { practice: true } : undefined);
     if (practice) {
       this.practice = new Set();
       this.input.usedDrag = this.input.usedJump = this.input.usedGrab = false;
@@ -1353,12 +1352,15 @@ class Game {
     const P = this.particles;
     const gy = this.stage.terrain.groundStep(sim.dist);
     const reduced = this.profile.settings.reducedMotion;
-    if (this.practice) {
-      if (ev.type === 'clean') this.practiceSkill('jump');
-      if (ev.type === 'land' && ev.tricked && ev.quality !== 'sloppy') this.practiceSkill('grab');
-      if (ev.type === 'dash') this.practiceSkill('dash');
-    }
     switch (ev.type) {
+      case 'practiceSkill':
+        this.practiceSkill(ev.skill);
+        if (ev.skill === 'dash') {
+          ui.banner(t('ft.complete'), '', 'go', 2.8);
+          this.audio.play('win');
+          this.audio.play('crowd', { big: true });
+        }
+        break;
       case 'dash':
         this.audio.play('dash');
         this.haptics.fire('boost');
@@ -1556,17 +1558,37 @@ class Game {
       this.lesson = 0;
       return;
     }
-    if (this.practice && inp.usedDrag && Math.abs(sim.x) > 0.3) this.practiceSkill('carve');
     const keyboard = inp.keyboard || (!inp.pointer && this.desktopControls);
     const steerHint = keyboard ? t('ft.keysSteer') : this.profile.settings.tapSteer ? t('hint.tapSteer') : t('hint.drag');
+    if (this.practice) {
+      const course = sim.practice;
+      this.lesson = 0;
+      let hint = '';
+      let gesture = 'none';
+      if (course.skill === 'carve') {
+        hint = steerHint;
+        gesture = keyboard ? 'none' : 'drag';
+      } else if (course.skill === 'jump' && !sim.air) {
+        const aligned = Math.abs(sim.x - course.target.x) < course.target.hw;
+        const ready = aligned && !course.target.hit && course.jumpTime(sim) <= 0.4 && sim.dist < course.target.d;
+        hint = t(ready ? (keyboard ? 'ft.keysJump' : 'hint.jump') : 'ft.approach');
+        if (ready) this.lesson = 1;
+      } else if (course.skill === 'grab') {
+        if (sim.air && sim.airKind === 'ramp') {
+          this.lesson = 2;
+          hint = sim.grab ? t(sim.timeToLand() <= 0.32 ? 'hint.release' : 'ft.hold') :
+            sim.grabT > 0 ? '' : t(keyboard ? 'ft.keysGrab' : 'hint.grab');
+        } else hint = t('ft.ramp');
+      } else if (course.skill === 'dash') hint = t('how.dash.h');
+      ui.hint(hint, gesture);
+      return;
+    }
     // The next jumpable in the rider's lane.
     let bar = null;
-    let feature = null;
     const list = sim.course.entities;
     for (let i = sim.first; i < list.length; i++) {
       const e = list[i];
       if (e.d0 > sim.dist + sim.v * 1.6) break;
-      if (!feature && !e.done && e.d0 > sim.dist && (e.kind === 'ramp' || e.kind === 'dash')) feature = e;
       if (e.jump && !e.done && !e.hit && e.d0 > sim.dist && Math.abs(sim.x - e.x) < e.hw + P.radius) {
         bar = e;
         break;
@@ -1574,10 +1596,9 @@ class Game {
     }
     const left = sim.timeToLand();
     const bigAir = sim.air && (sim.airKind === 'ramp' || sim.airKind === 'cliff');
-    if (bar && !sim.air && (this.practice ? !this.practice.has('jump') : !inp.usedJump)) ui.hint(t(keyboard ? 'ft.keysJump' : 'hint.jump'), 'tap');
+    if (bar && !sim.air && !inp.usedJump) ui.hint(t(keyboard ? 'ft.keysJump' : 'hint.jump'), 'tap');
     else if (bigAir && sim.grab && left < 0.34 && !this.lessonsDone.release) ui.hint(t('hint.release'), 'none');
     else if (bigAir && !sim.grab && !this.lessonsDone.grab && left > 0.4) ui.hint(t(keyboard ? 'ft.keysGrab' : 'hint.grab'), 'hold');
-    else if (feature && this.practice && !sim.air) ui.hint(t(feature.kind === 'ramp' ? 'ft.ramp' : 'how.dash.h'), 'none');
     else if (!inp.usedDrag) ui.hint(sim.t > 0.4 ? steerHint : '', 'drag');
     else if (sim.danger > 0.72) ui.hint(t('hint.hurry'), 'none');
     else if (inp.idleSeconds() > CONFIG.ad.hintDelay && !sim.air) ui.hint(steerHint, 'drag');
@@ -1657,7 +1678,7 @@ class Game {
       if (this.bot && this.attempt) this.attempt = null; // bot switched on mid-run: this run won't be submitted
       const input = quantise(this.bot && sim.phase === 'ride' ? this.bot.decide(sim) : this.input.consume());
       if (sim.phase === 'ride') {
-        this.recorder.push(input);
+        if (!this.practice) this.recorder.push(input);
         if (this.raceMode) this.raceInput(input);
       }
       sim.step(input);
@@ -1822,7 +1843,7 @@ class Game {
       if (this.countT <= 0) {
         this.state = 'play';
         this.ui.banner(t('hud.go'), '', 'go', 0.9);
-        setTimeout(() => this.state === 'play' && this.ui.zone(t('biome.' + this.sim.biome.id), t(this.practice ? 'ft.practice' : this.raceMode || this.rematch ? 'race.title' : 'title.daily')), 700);
+        if (!this.practice) setTimeout(() => this.state === 'play' && sim === this.sim && this.ui.zone(t('biome.' + sim.biome.id), t(this.raceMode || this.rematch ? 'race.title' : 'title.daily')), 700);
         this.audio.play('go');
         this.hype('go', 3, 'hype', 'horn');
         this.audio.setRide(true);
@@ -1840,7 +1861,7 @@ class Game {
       this.advance(dt);
       this.perf.span('sim', 'sim');
       if (!this.raceMode && !this.rematch) this.coach(dt);
-      if (sim.phase === 'over' || this.practice?.size === 4) this.finish();
+      if (sim.phase === 'over') this.finish();
     } else if (this.state === 'spectate') {
       this.stepSpectate(dt);
     } else if (this.state === 'end') {

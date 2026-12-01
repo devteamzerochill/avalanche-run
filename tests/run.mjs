@@ -45,6 +45,65 @@ function run(sim, seconds, input) {
 }
 const events = (sim, type) => sim.events.filter((e) => e.type === type);
 
+test('practice: stay safe, retry each lesson, and celebrate on a clear runout', () => {
+  const sim = new Sim(2, { practice: true });
+  const course = sim.practice;
+  const earned = [];
+  function ride(seconds, controls) {
+    for (let i = 0; i < Math.round(seconds / dt); i++) {
+      sim.step(controls());
+      for (const e of sim.events) if (e.type === 'practiceSkill') earned.push(e.skill);
+      sim.events.length = 0;
+    }
+  }
+  const straight = () => ({ tx: 0 });
+  ride(60, straight);
+  eq(course.skill, 'carve');
+  eq(sim.phase, 'ride');
+  eq(course.entities.length, 0);
+  ride(0.5, () => ({ tx: 2 }));
+  eq(course.skill, 'jump');
+  ride(10, () => ({ tx: course.target.x }));
+  ok(course.jumpTime(sim) > 0.28 && course.jumpTime(sim) < 0.4, 'wait at takeoff');
+  eq(course.skill, 'jump');
+  ride(1, () => ({ tx: course.target.x, jump: course.skill === 'jump' && !sim.air }));
+  eq(sim.stats.stumbles, 0);
+  eq(course.skill, 'grab');
+  const firstRamp = course.target;
+  ride(8, () => ({ tx: course.target.x, grab: true }));
+  eq(course.skill, 'grab', 'holding through landing must retry');
+  ok(course.target !== firstRamp);
+  ride(10, () => ({
+    tx: course.skill === 'dash' ? (course.target.x >= 0 ? -7 : 7) : course.target.x,
+    grab: sim.air && sim.timeToLand() > 0.2,
+  }));
+  eq(course.skill, 'dash', 'missing pads must keep offering the dash lesson');
+  eq(earned.slice(0, 3).join(), 'carve,jump,grab');
+  ok(course.entities.every(e => ['log', 'ramp', 'dash'].includes(e.kind)));
+});
+
+test('practice: dash ends with three seconds of clear snow', () => {
+  const sim = new Sim(2, { practice: true });
+  const course = sim.practice;
+  for (let i = 0; i < 1800 && !course.finishAt; i++) {
+    sim.step({
+      tx: course.target?.x ?? 2,
+      jump: course.skill === 'jump' && !sim.air && course.jumpTime(sim) <= 0.4,
+      grab: sim.airKind === 'ramp' && sim.timeToLand() > 0.2,
+    });
+    sim.events.length = 0;
+  }
+  ok(course.finishAt > 0);
+  eq(sim.stats.dashes, 1);
+  eq(sim.stats.stumbles, 0);
+  const dist = sim.dist;
+  run(sim, 2.8);
+  eq(sim.phase, 'ride');
+  ok(sim.dist > dist && !course.entities.some(e => e.d > dist + CONFIG.hazards.dash.halfDepth));
+  run(sim, 0.3);
+  eq(sim.phase, 'over');
+});
+
 // ---------------------------------------------------------------- determinism
 test('rng: mulberry32 and seed hash are stable', () => {
   const a = mulberry32(12345);

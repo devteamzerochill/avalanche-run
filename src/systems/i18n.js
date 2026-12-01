@@ -2,6 +2,9 @@
 // back to English, then to the key itself.
 
 const en = {
+  'ft.approach': 'Line up with the log. Wait for the jump cue.',
+  'ft.hold': 'Hold your grab…',
+  'ft.complete': 'PRACTICE COMPLETE!',
   'ft.controls': 'Drag to steer, or hold a side with tap-steer enabled. On a keyboard use ← → or A/D, Space to jump, and ↓ to grab in the air.',
   'ft.practice': "Learn to ride",
   'ft.intro': "Practice on the mountain. Your practice skills are saved on this device. Solo rides earn rewards and count toward your best.",
@@ -397,6 +400,9 @@ const en = {
 };
 
 const es = {
+  'ft.approach': 'Apunta al tronco y espera la señal para saltar.',
+  'ft.hold': 'Mantén el agarre…',
+  'ft.complete': '¡PRÁCTICA COMPLETADA!',
   'ft.controls': 'Arrastra para girar o mantén un lado con el control por toque. Con teclado usa ← → o A/D, espacio para saltar y ↓ para agarrar en el aire.',
   'ft.practice': "Aprende a bajar",
   'ft.intro': "Practica en la montaña. Tus habilidades se guardan en este dispositivo. Las bajadas en solitario dan recompensas y cuentan para tu récord.",
@@ -792,6 +798,9 @@ const es = {
 };
 
 const zh = {
+  'ft.approach': '对准原木，等到提示再跳。',
+  'ft.hold': '保持抓板…',
+  'ft.complete': '练习完成！',
   'ft.controls': '拖动转向，或在按住转向模式下按住屏幕一侧。键盘用 ← → 或 A/D 转向，空格跳跃，在空中按住 ↓ 抓板。',
   'ft.practice': "学习滑行",
   'ft.intro': "在雪山上练习。掌握的技巧保存在此设备上。单人滑行可以获得奖励并刷新纪录。",

@@ -304,7 +304,7 @@ body.q-low *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importa
 #jumpBtn{background:linear-gradient(#fff36b,#ffb21e);border:4px solid var(--ink);box-shadow:0 6px 0 var(--ink);font-style:italic}
 .tabs button.on{background:var(--reward)}
 .item.sel{border-color:var(--reward)}
-@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) #banner.count #bannerBig{font-size:calc(96px*var(--s))}body:not(.portrait-lock) #banner.go #bannerBig{font-size:calc(80px*var(--s))}body:not(.portrait-lock) .end-score b{font-size:calc(44px*var(--s))}body:not(.portrait-lock) .end-card h2{font-size:calc(26px*var(--s))}}
+@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) #banner.count #bannerBig{font-size:calc(96px*var(--s))}body:not(.portrait-lock) #banner.go #bannerBig{font-size:calc(min(80px,var(--fit,120px))*var(--s))}body:not(.portrait-lock) .end-score b{font-size:calc(44px*var(--s))}body:not(.portrait-lock) .end-card h2{font-size:calc(26px*var(--s))}}
 
 /* ---------- rear-view mirror ---------- */
 #mirror{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px*var(--s));width:min(calc(46*var(--vw)),250px);aspect-ratio:2.2;transform:translateX(-50%);

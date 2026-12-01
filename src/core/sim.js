@@ -1,6 +1,7 @@
 // The simulation: fixed 60 Hz step, no DOM, no wall clock, no Math.random,
 // no transcendental functions. Seed + inputs => the same run, everywhere.
 import { CONFIG, airConstants } from '../config.js';
+import { PracticeCourse } from './practice-course.js';
 import { Course, biomeAt } from './course.js';
 import { clamp, smoothstep, hashString } from './rng.js';
 
@@ -25,7 +26,8 @@ export class Sim {
     // Endurance races only: after ramp.from seconds the avalanche gains
     // ramp.rate m/s every second until it outruns any rider, so every race ends.
     this.ramp = (opts && opts.ramp) || null;
-    this.course = new Course(this.seed, this.ramp);
+    this.practice = opts?.practice ? new PracticeCourse(this.seed) : null;
+    this.course = this.practice || new Course(this.seed, this.ramp);
     this.k = airConstants();
     this.events = [];
 
@@ -121,7 +123,7 @@ export class Sim {
     const A = CONFIG.air;
     const W = CONFIG.lane.halfWidth;
     this.t += dt;
-    this.cruise = Math.min(P.maxSpeed, P.startSpeed + P.speedRamp * this.t);
+    this.cruise = this.practice ? P.startSpeed : Math.min(P.maxSpeed, P.startSpeed + P.speedRamp * this.t);
 
     // --- combo timeout ---
     if (this.combo > 0 && this.t - this.comboT > CONFIG.score.comboWindow) {
@@ -187,6 +189,11 @@ export class Sim {
     if (this.v > this.stats.topSpeed) this.stats.topSpeed = this.v;
     const prevDist = this.dist;
     this.dist += this.v * dt;
+    // Wait at the safe takeoff point so even a late first response clears the log.
+    if (this.practice?.skill === 'jump' && !this.air && !input.jump && !this.practice.target.hit &&
+        prevDist < this.practice.target.d && this.practice.jumpTime(this) <= 0.32) {
+      this.dist = Math.max(prevDist, this.practice.target.d - this.v * 0.32);
+    }
 
     // --- avalanche ---
     const AV = CONFIG.avalanche;
@@ -196,6 +203,7 @@ export class Sim {
     this.gap = clamp(this.gap + (this.v - avSpeed) * dt, -1, AV.maxGap);
     this.danger = clamp(1 - this.gap / AV.maxGap, 0, 1);
 
+    const eventStart = this.events.length;
     // --- vertical ---
     if (input.jump) {
       if (!this.air) this.jump();
@@ -220,10 +228,17 @@ export class Sim {
     }
 
     // --- world ---
-    this.biome = this.updateBiome();
+    if (!this.practice) this.biome = this.updateBiome();
     this.course.ensure(this.dist + CONFIG.lane.viewDist + 80);
     this.collide(prevDist);
     if (this.phase !== 'ride') return;
+
+    if (this.practice) {
+      this.gap = AV.maxGap;
+      this.danger = 0;
+      this.practice.update(this, eventStart);
+      return;
+    }
 
     if (this.gap <= 0) {
       this.caught();
@@ -300,7 +315,7 @@ export class Sim {
       }
       this.stats.trickScore += pts;
     }
-    this.emit('land', { quality, pts, tricked, airKind: this.airKind, airT: this.airT, combo: this.combo });
+    this.emit('land', { quality, pts, tricked, released: !this.grab, airKind: this.airKind, airT: this.airT, combo: this.combo });
     this.air = false;
     this.y = 0;
     this.vy = 0;
