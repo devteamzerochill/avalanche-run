@@ -204,12 +204,20 @@ export const CONFIG = {
     gapSeconds: 120, // and never twice within this
     freeRunsPerDay: 2, // never in the first runs of the day
   },
-  // In-app purchases in the phone apps (DECISIONS 93, docs/purchases.md). Store
-  // product ids, the same in App Store Connect and Play Console. Packs match the
-  // zerochill.com Shards page at 100 Shards per $1, with no bonus (owner,
-  // 2026-11-26). The stores show the real local price; usd is only a fallback.
-  // No ads is also sold for Shards (the 'perk' item in supabase/migrations).
+  // In-app purchases in the phone apps (DECISIONS 93, docs/purchases.md), through
+  // Zero Chill's shared purchase backend. Store product ids, the same in App Store
+  // Connect and Play Console. The stores show the real local price; usd is only a fallback.
   store: {
+    // The shared backend's Avalanche Run route (iap_owned, iap_verify). null until
+    // the backend team sends it: until then the apps sell nothing and show ads as before.
+    api: null,
+    // Remove Ads: $9.99 like the other Zero Chill games, store purchase only (owner,
+    // 2026-12-01). The id follows the shared <game>_remove_ads rule.
+    noAds: { id: 'avalanche_remove_ads', usd: '9.99' },
+    // Shard packs match the zerochill.com Shards page at 100 Shards per $1, with no
+    // bonus (owner, 2026-11-26). Off until the shared backend sells currency (IAP-2);
+    // the ids are placeholders until the backend team confirms the pattern.
+    packsOn: false,
     packs: [
       { id: 'shards_500', shards: 500, usd: '4.99' },
       { id: 'shards_1500', shards: 1500, usd: '14.99' },
@@ -217,11 +225,6 @@ export const CONFIG = {
       { id: 'shards_5000', shards: 5000, usd: '49.99' },
       { id: 'shards_10000', shards: 10000, usd: '99.99' },
     ],
-    noAds: { id: 'no_ads', usd: '4.99', shards: 500 },
-    // The site's purchase check: a website route like the LevelPlay callback,
-    // since the live project takes no new edge functions (DECISIONS 86). Proposed
-    // to the site team in docs/purchases.md; not live yet.
-    verify: 'https://zerochill.com/api/public/store-purchase',
   },
 
   // --- look (P where the prototype exposed it) ----------------------------

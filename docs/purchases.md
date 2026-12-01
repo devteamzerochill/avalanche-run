@@ -1,110 +1,59 @@
-# In-app purchases: Shard packs and No ads
+# In-app purchases: Remove Ads, then Shard packs
 
-Owner decisions, 2026-11-26 (DECISIONS 93):
-- The Android and iOS apps sell Shard packs and No ads through Google Play and the App Store.
-- zerochill.com checks every purchase before anything is credited, next to the Shards wallet, so Bramble Bay can reuse the same check.
-- The game never credits anything itself.
+Owner decisions (DECISIONS 93):
+- 2026-11-26: the Android and iOS apps sell Shard packs and a no-ads purchase through Google Play and the App Store. The game never credits anything itself.
+- 2026-12-01: purchases go through **Zero Chill's shared purchase backend**, the one built for every Zero Chill game (contract: `docs/shared-iap.md` in the zerochill.com Lovable project). That gives one store check and one refund path for all games. The separate `/api/public/store-purchase` route proposed earlier is dropped.
+- 2026-12-01: Remove Ads costs **$9.99**, like the other games, and is a **store purchase only** (no Shards option). It turns off the banner and the ads between runs; the optional reward videos stay, because the player chooses them.
+- 2026-12-01: **Remove Ads first.** The Shard packs follow once the shared backend sells currency (its IAP-2).
 
-**Status:** the game side is built (branch `feature/in-app-purchases`). The site's purchase check and the store products don't exist yet, so nothing can be bought until they do.
+**Status:** the game side is built (branch `feature/in-app-purchases`). Nothing can be bought until the backend team gives Avalanche Run its own route (`CONFIG.store.api`, `null` until then). While it's `null` the Shards tab doesn't show and ads behave as before.
 
 ## What is sold
 
-The packs match https://zerochill.com/ledger#buy-shards at 100 Shards per $1, with **no bonus and no first-purchase double** (owner).
+| Store product id | Type | Gives | US price | When |
+|---|---|---|---|---|
+| `avalanche_remove_ads` | non-consumable | `no_ads` on this account | $9.99 | first |
+| `shards_500` | consumable | 500 Shards | $4.99 | IAP-2 |
+| `shards_1500` | consumable | 1,500 Shards | $14.99 | IAP-2 |
+| `shards_2500` | consumable | 2,500 Shards | $24.99 | IAP-2 |
+| `shards_5000` | consumable | 5,000 Shards | $49.99 | IAP-2 |
+| `shards_10000` | consumable | 10,000 Shards | $99.99 | IAP-2 |
 
-| Store product id | Type | Gives | US price |
-|---|---|---|---|
-| `shards_500` | consumable | 500 Shards | $4.99 |
-| `shards_1500` | consumable | 1,500 Shards | $14.99 |
-| `shards_2500` | consumable | 2,500 Shards | $24.99 |
-| `shards_5000` | consumable | 5,000 Shards | $49.99 |
-| `shards_10000` | consumable | 10,000 Shards | $99.99 |
-| `no_ads` | non-consumable | No ads on this account | $4.99 |
-
-No ads can also be bought for **500 Shards** inside the game, with `buy_avalanche_item('perk', 'no_ads')`.
-
-What No ads does:
-- It turns off the banner and the ads between runs on every device where the player signs in.
-- Reward videos stay, because the player chooses to watch them.
-
-The ids, Shard amounts and prices live in `CONFIG.store` (`src/config.js`). The stores show the player's local price.
+- `avalanche_remove_ads` follows the shared `<game>_remove_ads` rule; the same id on both stores.
+- The packs match https://zerochill.com/ledger#buy-shards at 100 Shards per $1, with no bonus and no first-purchase double. Their ids are placeholders until the backend team confirms the pattern. They stay hidden until `CONFIG.store.packsOn` is turned on.
+- Ids, amounts and fallback prices live in `CONFIG.store` (`src/config.js`). The stores show the player's local price.
 
 ## Where players see it
 
-Shop › **Shards** tab, in the apps only (the web game has no such tab). It holds:
-- the five packs;
-- No ads, with two buttons: the store price, or 💎 500 (asks for confirmation first);
-- Restore purchases (Apple 3.1.1).
+Shop › **Shards** tab, in the apps only, once the route exists. It holds Remove Ads (store price, or "Owned"), Restore purchases (Apple 3.1.1) and, with IAP-2, the five packs. Signed-out players are sent to sign in. The store's own payment sheet confirms the money.
 
-Signed-out players are sent to sign in. The store's own payment sheet is the money confirmation.
+## How a purchase flows (`src/systems/purchases.js`)
 
-## How a purchase flows
+1. **Before checkout,** the app calls `iap_owned` and passes its `account_token` to the store as `appAccountToken` (Google: the obfuscated account id). The backend refuses a purchase without it.
+2. **After the store says purchased,** the app calls `iap_verify` with a request key derived from the store purchase (a SHA-256 of the purchase token or transaction id), so a retry or a restart always sends the same key and the backend replays its answer instead of granting twice.
+   - iOS sends `store: "apple"`, `product_id`, `transaction_id` (StoreKit 2 `transaction.id`).
+   - Android sends `store: "google"`, `product_id`, `purchase_token`.
+3. **Only after `granted` or `already_granted`** does the app finish the purchase: `finishTransaction` on iOS; `acknowledgePurchase` for Remove Ads and `consumePurchase` for packs on Android.
+   - `purchase_canceled` or `purchase_refunded`: the purchase is finished too, so it stops coming back, and nothing is granted.
+   - Any other error, or no answer: left unfinished and sent again on the next launch or sign-in. Google refunds anything left unacknowledged for 3 days.
+4. **Ownership** comes only from `iap_owned`: once per sign-in, after a purchase and after Restore. While the route exists but hasn't answered yet, the banner and the ads between runs stay off (the backend team's rule).
 
-1. The app buys through `@capgo/native-purchases`. The player's account id goes along as `appAccountToken` (Google's `obfuscatedAccountId`).
-2. The app sends the purchase to the site's check: `POST https://zerochill.com/api/public/store-purchase`. The request carries the player's session (`Authorization: Bearer <access token>`, the same Supabase session the game already uses) and this body:
-   ```json
-   { "platform": "android" | "ios", "product": "shards_1500", "transaction": "<id>", "token": "<Google purchase token | Apple signed transaction (JWS)>" }
-   ```
-3. The check verifies the purchase with Google or Apple, then:
-   - for a pack, calls `shards_credit(user, shards, 'store <platform> <transaction>')`;
-   - for No ads, calls `avalanche_set_no_ads(user, true)`.
+Restore purchases sends every current Remove Ads purchase on the store account through `iap_verify` again (`already_granted`, never a second grant), then reads `iap_owned`.
 
-   Each store transaction credits at most once.
-4. Only after the check answers does the app finish the purchase in the store: it consumes a pack on Android, acknowledges No ads, and finishes the transaction on iOS. Then it reloads the profile, which shows the new Shards balance and `no_ads`.
-5. If the check couldn't be reached, the purchase stays unfinished. The app sends it again on the next launch or sign-in. Google refunds anything left unacknowledged for 3 days, so a purchase can't vanish silently.
+## What we ask of the backend team
 
-Restore purchases asks the store for a current No ads purchase and sends it through the same check. A transaction already credited still answers `ok` and sets `no_ads` again. Shards need no restore, because they are already in the wallet.
-
-## What we ask of the site team
-
-**1. The route** `POST /api/public/store-purchase`:
-- **CORS:** the apps call it from `https://localhost` (Android) and `capacitor://localhost` (iOS).
-- **Who is calling:** read the user from the Bearer token, and refuse the call without one.
-- **Android:** call the Google Play Developer API, `purchases.products.get(packageName=com.zerochill.avalancherun, productId, token)`. Require all of these:
-  - `purchaseState = 0` (purchased);
-  - `obfuscatedExternalAccountId` = the user's id, when present;
-  - the product id matches the body.
-- **iOS:** verify the JWS signature against Apple's certificate chain, or look the transaction up with the App Store Server API, `GET /inApps/v1/transactions/{transactionId}`. Require all of these:
-  - `bundleId = com.zerochill.avalancherun`;
-  - `productId` matches the body;
-  - `appAccountToken` = the user's id, when present;
-  - no `revocationDate`.
-- **Credit once per transaction:** keyed by `platform + transaction` (Google: the `orderId`), in a table of your own or in `shards_credit`'s ref.
-- **Answers:** always HTTP 200 with JSON for a business outcome:
-  - `{ "ok": true }` when credited now or earlier;
-  - `{ "ok": false, "reason": "invalid", "final": true }` for a receipt that will never be valid (wrong app, wrong account, refunded). The app then finishes it, so it stops coming back.
-  - `{ "ok": false, "reason": "pending" }` while Google still waits for a slow payment method.
-
-  Use other HTTP codes only for faults, which the app retries later.
-- **Sandbox:** test purchases are real transactions (Google test cards, Apple sandbox). Credit them on test accounts only, or keep a flag to refuse them in production.
-
-**2. Refunds.** These two notifications show when a purchase is refunded:
-- Google Real-time developer notifications (a Pub/Sub topic), or the Voided Purchases API on a schedule;
-- App Store Server Notifications v2 (`REFUND`), sent to a URL you choose.
-
-On a refund, take the Shards back with `shards_debit`. If the balance is too low, decide whether it goes negative or the account is flagged. For a refunded No ads, call `avalanche_set_no_ads(user, false)`.
-
-**3. Apply** `supabase/migrations/20261203000000_no_ads.sql`. It adds:
-- the `no_ads` flag on `avalanche_profiles`;
-- `no_ads` in the profile;
-- the 500-Shard `('perk', 'no_ads')` item;
-- `avalanche_set_no_ads` (service role only).
-
-**4. The privacy policy** currently says "Shards are bought on zerochill.com, not in the game". Change it to say Shards and No ads can be bought in the app through the App Store or Google Play, and list the purchase data (product, transaction id, time).
+1. **An Avalanche Run route** for `iap_owned` and `iap_verify`. The game signs in with the player's zerochill.com Supabase session and sends it as `Authorization: Bearer <access token>` (it doesn't use Last Run Legends' envelope). It has no LRL-style `session_id`: tell us what to send instead, or drop it for Avalanche Run. The apps call from `https://localhost` (Android) and `capacitor://localhost` (iOS), so the route needs CORS for those.
+2. **The product** in `iap_products`: `avalanche_remove_ads`, non-consumable, granting `no_ads`, for Apple and Google. Bundle id and package name: `com.zerochill.avalancherun`.
+3. **IAP-2:** the five Shard packs, crediting the shared Shards wallet, and the product id pattern.
+4. **The privacy policy** says "Shards are bought on zerochill.com, not in the game". Once purchases are live it should say they can be bought in the app through the App Store or Google Play, and list the purchase data (product, transaction id, time).
 
 ## What we ask of the owner
 
-- **Play Console:**
-  - create the six products above (one-time products: the five packs consumable, `no_ads` not);
-  - create a Google Cloud service account with "View financial data" and "Manage orders" access;
-  - give its JSON key to the site team as a secret, never in the game.
-- **App Store Connect:**
-  - create the five consumables and one non-consumable with the same ids;
-  - create an In-App Purchase key (Users and Access › Integrations), and give the key, its id and the issuer id to the site team as secrets;
-  - set the App Store Server Notifications v2 URL the site team gives you.
-- **Test accounts:** Google license testers (Play Console › License testing) and an Apple sandbox account.
+- **Play Console:** upload an Android build with the purchase package (it brings Google Play Billing) to a testing track; Google won't allow one-time products before that. Then create `avalanche_remove_ads` ($9.99, one-time). License testers for testing.
+- **App Store Connect:** create `avalanche_remove_ads` ($9.99, non-consumable) and a sandbox account. The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
 
 ## Known gaps
 
+- The request and error format follows the Last Run Legends contract (`error` in the reply body); Avalanche Run's route may differ once the backend team sends it.
 - The iOS side is uncompiled until the Mac build, as with the ads plugin.
-- If a refund arrives for No ads that was also bought with Shards, it turns the flag off. That case is rare and accepted for now.
-- One more open item: a purchase made while signed in to one account and sent again after signing in to another is skipped, since its `appAccountToken` no longer matches. It is sent once the first account signs in again.
+- A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.

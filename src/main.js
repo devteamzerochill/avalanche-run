@@ -485,8 +485,11 @@ class Game {
   useProfile() {
     const sp = this.host.profile;
     const local = this.store.profile;
-    this.ads.noAds = !!(sp && sp.no_ads);
     if (!sp) {
+      // Signed out: ownership is unknown again (ads stay off in the apps until it is read).
+      this.recoveredFor = null;
+      this.ownsNoAds = null;
+      this.ads.noAds = CONFIG.store.api ? null : false;
       if (this.profile !== local) {
         this.profile = local;
         this.applySkin();
@@ -510,7 +513,7 @@ class Game {
       missions: { active: sp.missions.map((m) => Object.assign({}, m)), next: 0 },
       totals: Object.assign({ runs: 0, distance: 0, flakes: 0, nearMisses: 0 }, sp.totals),
       best: sp.best || 0,
-      noAds: !!sp.no_ads,
+      noAds: !!this.ownsNoAds,
     });
     this.profile = v;
     if (skin !== v.rider + '/' + v.board + '/' + v.trail) this.applySkin();
@@ -1181,7 +1184,7 @@ class Game {
   onHost(type, m) {
     if (type === 'session') this.syncRace();
     if (type === 'profile' || type === 'session') this.useProfile();
-    if (type === 'profile') this.recoverPurchases();
+    if (type === 'profile') this.refreshPurchases();
     if (type === 'item_result') this.ui.done('item');
     if (type === 'submit_result') this.ui.done('save');
     if (type === 'item_result') this.audio.play(m.ok ? (m.action === 'buy' ? 'buy' : 'select') : 'deny');
@@ -1648,8 +1651,8 @@ class Game {
   }
 
   // --- in-app purchases (DECISIONS 93, docs/purchases.md) ----------------------
-  // Shard packs and No ads for real money in the apps. The site checks each
-  // purchase and credits it; the game then reloads the profile to show it.
+  // Remove Ads (and later Shard packs) for real money in the apps, checked and
+  // granted by the shared purchase backend; ownership is read back from it.
   async storeBuy(id) {
     const live = this.host.live;
     if (!live || !live.session) return this.ui.openPanel('account');
@@ -1658,6 +1661,7 @@ class Game {
     if (r.ok) {
       this.audio.play('buy');
       this.ui.toast(t(id === CONFIG.store.noAds.id ? 'store.noAdsDone' : 'store.shardsDone', { n: (CONFIG.store.packs.find((p) => p.id === id) || {}).shards }));
+      this.readOwned(live);
       live.pushAll();
     } else if (r.reason !== 'cancelled') {
       this.audio.play('deny');
@@ -1671,16 +1675,32 @@ class Game {
     this.ui.busy('store', t('store.restoring'));
     const found = await this.purchases.restore(live).catch(() => null).finally(() => this.ui.done('store'));
     this.ui.toast(t(found ? 'store.restored' : found === false ? 'store.nothing' : 'store.failed'));
-    if (found) live.pushAll();
+    if (found) this.readOwned(live);
   }
 
-  // Purchases that were paid but never reached the check, once per signed-in account.
-  recoverPurchases() {
+  // Once per signed-in account: send purchases that were paid but never reached
+  // the check, then read what the player owns.
+  async refreshPurchases() {
     const live = this.host.live;
     const who = live && live.session && live.session.user && live.session.user.id;
     if (!who || !this.purchases.available || this.recoveredFor === who) return;
     this.recoveredFor = who;
-    this.purchases.recover(live).then((any) => any && live.pushAll());
+    if (await this.purchases.recover(live)) live.pushAll();
+    this.readOwned(live);
+  }
+
+  // Ownership comes only from the backend. If it can't be read, ads stay off
+  // (the backend team's rule) until a later read succeeds.
+  readOwned(live) {
+    return this.purchases.owned(live).then(
+      (owned) => {
+        this.ownsNoAds = owned.includes('no_ads');
+        this.ads.noAds = this.ownsNoAds;
+        if (this.profile) this.profile.noAds = this.ownsNoAds;
+        if (this.ui.panelName === 'shop') this.ui.renderPanel();
+      },
+      (e) => console.warn('purchases owned:', e && e.message)
+    );
   }
 
   // The interstitial plays after the burial and before the results (DECISIONS 85).

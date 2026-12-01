@@ -1051,60 +1051,33 @@ export class UI {
     body.querySelectorAll('[data-tab]').forEach((b) =>
       press(b, () => {
         this.shopTab = b.getAttribute('data-tab');
-        this.storeConfirm = false;
         this.hooks.tap('toggle');
         this.renderPanel();
       })
     );
   }
 
-  // Shop › Shards (DECISIONS 93): the five Shard packs and No ads, paid through
-  // the App Store or Google Play, plus Restore Purchases (Apple 3.1.1). The store's
-  // own sheet confirms money; spending 500 Shards on No ads asks here first.
+  // Shop › Shards (DECISIONS 93): Remove Ads (and the Shard packs, once the
+  // shared backend sells currency), paid through the App Store or Google Play,
+  // plus Restore Purchases (Apple 3.1.1). The store's own sheet confirms money.
   storePanel(body, p) {
     const S = CONFIG.store;
     const store = this.hooks.purchases();
     store.loadPrices().then(() => this.panelName === 'shop' && this.shopTab === 'shards' && !this.storePriced && ((this.storePriced = true), this.renderPanel()));
     const shards = typeof p.shards === 'number' ? p.shards : null;
-    if (this.storeConfirm && !p.noAds) {
-      body.innerHTML =
-        `<div class="buy-confirm"><div class="item gem"><div class="swatch"><span class="pack-ico">🚫</span></div></div>` +
-        `<h3>${esc(t('shop.confirm', { item: t('store.noAds') }))}</h3><div class="cost">💎 ${S.noAds.shards}</div>` +
-        `<p class="note">${esc(t('shop.confirmShards', { n: S.noAds.shards }))}</p>` +
-        `<div class="btns"><button class="btn" id="buyNo">${esc(t('shop.cancel'))}</button><button class="btn primary" id="buyYes">${esc(t('shop.buy'))}</button></div></div>`;
-      press($('buyNo'), () => {
-        this.storeConfirm = false;
-        this.hooks.tap('toggle');
-        this.renderPanel();
-      });
-      press($('buyYes'), () => {
-        this.storeConfirm = false;
-        this.hooks.buy('perk', 'no_ads');
-        this.renderPanel();
-      });
-      return;
-    }
-    const noAds = p.noAds
-      ? `<button class="btn" disabled>${esc(t('shop.owned'))}</button>`
-      : `<button class="btn buy" data-store="${S.noAds.id}">${esc(store.price(S.noAds.id))}</button><button class="btn buy gem" id="noAdsShards" ${shards == null || shards < S.noAds.shards ? 'disabled' : ''}>💎 ${S.noAds.shards}</button>`;
+    const noAds = p.noAds ? `<button class="btn" disabled>${esc(t('shop.owned'))}</button>` : `<button class="btn buy" data-store="${S.noAds.id}">${esc(store.price(S.noAds.id))}</button>`;
     body.innerHTML =
       this.shopTabs('shards') +
       `<div class="shop-wallet">${shards != null ? `<div class="chip gold shards">💎 <b>${shards}</b></div>` : `<p class="note">${esc(t('store.signIn'))}</p>`}</div>` +
-      `<div class="grid packs">` +
-      S.packs.map((it) => `<div class="item gem" data-store="${it.id}"><div class="swatch"><span class="pack-ico">💎</span></div><strong>${it.shards.toLocaleString()}</strong><small>${esc(store.price(it.id))}</small></div>`).join('') +
-      `</div>` +
+      (S.packsOn
+        ? `<div class="grid packs">` +
+          S.packs.map((it) => `<div class="item gem" data-store="${it.id}"><div class="swatch"><span class="pack-ico">💎</span></div><strong>${it.shards.toLocaleString()}</strong><small>${esc(store.price(it.id))}</small></div>`).join('') +
+          `</div>`
+        : '') +
       `<div class="row no-ads"><div class="ico">🚫</div><div class="grow"><h3>${esc(t('store.noAds'))}</h3><p>${esc(t('store.noAdsText'))}</p></div><div class="no-ads-btns"><button class="btn restore" id="storeRestore">${esc(t('store.restore'))}</button>${noAds}</div></div>` +
       `<p class="note">${esc(t('store.note'))}</p>`;
     this.bindShopTabs(body);
     body.querySelectorAll('[data-store]').forEach((b) => press(b, () => this.hooks.storeBuy(b.getAttribute('data-store'))));
-    const ns = $('noAdsShards');
-    if (ns)
-      press(ns, () => {
-        if (ns.disabled) return;
-        this.storeConfirm = true;
-        this.hooks.tap('toggle');
-        this.renderPanel();
-      });
     press($('storeRestore'), () => this.hooks.storeRestore());
   }
 
