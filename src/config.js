@@ -217,9 +217,11 @@ export const CONFIG = {
     // 2026-12-01). The id follows the shared <game>_remove_ads rule.
     noAds: { id: 'avalanche_remove_ads', usd: '9.99' },
     // Shard packs match the zerochill.com Shards page at 100 Shards per $1, with no
-    // bonus (owner, 2026-11-26). Off until the shared backend sells currency (IAP-2);
-    // ids confirmed by the backend team (the game prefix is required on Apple).
-    packsOn: false,
+    // bonus (owner, 2026-11-26). The backend sells them since IAP-2 (2026-12-01) and
+    // the five Google Play products exist, so they're on (owner, 2026-12-02). Ids
+    // confirmed by the backend team (the game prefix is required on Apple); the App
+    // Store needs the same five products before an iOS release.
+    packsOn: true,
     packs: [
       { id: 'avalanche_shards_500', shards: 500, usd: '4.99' },
       { id: 'avalanche_shards_1500', shards: 1500, usd: '14.99' },

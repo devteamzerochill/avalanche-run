@@ -20,7 +20,7 @@ Owner decisions (DECISIONS 93):
 | `avalanche_shards_10000` | consumable | 10,000 Shards | $99.99 | IAP-2 |
 
 - `avalanche_remove_ads` follows the shared `<game>_remove_ads` rule; the same id on both stores.
-- The packs match https://zerochill.com/ledger#buy-shards at 100 Shards per $1, with no bonus and no first-purchase double. The backend team confirmed these ids (Apple product ids are unique across the whole Apple account, so the game prefix is required). They stay hidden until `CONFIG.store.packsOn` is turned on.
+- The packs match https://zerochill.com/ledger#buy-shards at 100 Shards per $1, with no bonus and no first-purchase double. The backend team confirmed these ids (Apple product ids are unique across the whole Apple account, so the game prefix is required). They show since `CONFIG.store.packsOn` was turned on (2026-12-02, once the Google Play products existed).
 - Ids, amounts and fallback prices live in `CONFIG.store` (`src/config.js`). The stores show the player's local price.
 
 ## Where players see it
@@ -64,7 +64,7 @@ The backend team has noted (2026-12-01) that Avalanche Run keeps the optional re
 
 - **Play Console:** done 2026-12-01: v0.0.1 (build 2) is on Internal testing and `avalanche_remove_ads` is active. Add each test Google account under License testing and as an internal tester.
 - **App Store Connect:** create `avalanche_remove_ads` ($9.99, non-consumable) and a sandbox account.
-- **Shard packs:** create the five consumables in Play Console and App Store Connect: `avalanche_shards_500` ($4.99), `avalanche_shards_1500` ($14.99), `avalanche_shards_2500` ($24.99), `avalanche_shards_5000` ($49.99), `avalanche_shards_10000` ($99.99). Then we turn on `CONFIG.store.packsOn` (owner, 2026-12-01: on once the products exist, so no button points at a missing product). The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
+- **Shard packs:** create the five consumables in Play Console and App Store Connect: `avalanche_shards_500` ($4.99), `avalanche_shards_1500` ($14.99), `avalanche_shards_2500` ($24.99), `avalanche_shards_5000` ($49.99), `avalanche_shards_10000` ($99.99). **Google Play: created 2026-12-02**, so `CONFIG.store.packsOn` is on (owner, 2026-12-01: on once the products exist). App Store Connect: still to create before an iOS release. The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
 
 ## Next step (2026-12-01)
 
