@@ -105,7 +105,8 @@ export class Purchases {
       await this.finish(t).catch((e) => console.warn('finish purchase:', e && e.message));
       // A pack's reply also says how many Shards this call added (0 on a resend)
       // and the wallet balance now, which can be negative after a refund.
-      const out = { ok: true, status: r.status };
+      // The Test route grants but never credits real Shards (backend team, 2026-12-02); it says so with `test`.
+      const out = { ok: true, status: r.status, test: r.test === true };
       if (Number.isFinite(r.credited)) out.credited = r.credited;
       if (Number.isFinite(r.balance)) out.balance = r.balance;
       return out;

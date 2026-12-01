@@ -82,16 +82,16 @@ What it took to get there:
 
 **Shard pack (same day, same setup, packs on):**
 - Google sold `avalanche_shards_500` twice (orders `GPA.3351-4626-4785-63810` and `GPA.3336-9494-4693-27016`). Each was granted once by the backend, so the game **consumes** packs correctly and they can be bought again.
-- **No Shards were credited:** both `iap_events` rows have `balance_change` 0 and the wallet stayed at 1,830. On the Test route the other games credit a separate test balance (`bramble_test_shards`, `wreck_test_shards`, `lrl_test_shards`); Avalanche Run has none, so the backend team was asked where its test Shards go and what `credited`/`balance` the reply carries.
+- **No Shards were credited, by design:** both `iap_events` rows have `balance_change` 0 and the wallet stayed at 1,830. The backend team confirmed (2026-12-02) that the Test route never credits real Shards, because the wallet is production. The reply says `test: true`, and the game now toasts "Test purchase worked. Test purchases don't add Shards." instead of claiming "+500 added" (`store.shardsTest`).
 
 ## Next step
 
-- **Backend:** a test Shards balance for Avalanche Run (or the answer on where test packs credit), then buy a pack again and check the toast and the wallet.
+- **Pack crediting** can only be seen on the Production route (real Shards), once the backend switches it on for the store release: check the toast, the wallet and the `credited`/`balance` reply then.
 - **Acknowledgement:** not seen directly (a release build doesn't log it). Ask the backend team to read the order's acknowledgement state from Google, or check Play Console › Order management after 3 days: an unacknowledged purchase is refunded automatically.
 - **App Store:** create the six products and a sandbox account, then compile and test the iOS side on this Mac.
 
 ## Known gaps
 
-- The acknowledgement of the first purchase is unconfirmed (see Next step). Pack crediting on the Test route is unverified: the backend credited 0 (see above).
+- The acknowledgement of the first purchase is unconfirmed (see Next step). Pack crediting is unverified until the Production route: Test never credits real Shards (see above).
 - The iOS side is uncompiled until the Mac build, as with the ads plugin.
 - A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.
