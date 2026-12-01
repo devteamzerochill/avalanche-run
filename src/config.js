@@ -212,6 +212,9 @@ export const CONFIG = {
     // accepts Apple Sandbox / TestFlight and Google license-tester purchases, so a
     // store release needs the Production route here. null: the apps sell nothing
     // and show ads as before.
+    // RELEASE: switch to 'https://zerochill.com/api/avalanche/iap/prod' once the
+    // backend team confirms it is on (403 iap_off until then). CLAUDE.md, "Before
+    // releasing the phone apps".
     api: 'https://zerochill.com/api/avalanche/iap/test',
     // Remove Ads: $9.99 like the other Zero Chill games, store purchase only (owner,
     // 2026-12-01). The id follows the shared <game>_remove_ads rule.
