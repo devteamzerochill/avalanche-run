@@ -63,7 +63,8 @@ The backend team has noted (2026-12-01) that Avalanche Run keeps the optional re
 ## What we ask of the owner
 
 - **Play Console:** done 2026-12-01: v0.0.1 (build 2) is on Internal testing and `avalanche_remove_ads` is active. Add each test Google account under License testing and as an internal tester.
-- **App Store Connect:** create `avalanche_remove_ads` ($9.99, non-consumable) and a sandbox account. The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
+- **App Store Connect:** create `avalanche_remove_ads` ($9.99, non-consumable) and a sandbox account.
+- **Shard packs:** create the five consumables in Play Console and App Store Connect: `avalanche_shards_500` ($4.99), `avalanche_shards_1500` ($14.99), `avalanche_shards_2500` ($24.99), `avalanche_shards_5000` ($49.99), `avalanche_shards_10000` ($99.99). Then we turn on `CONFIG.store.packsOn` (owner, 2026-12-01: on once the products exist, so no button points at a missing product). The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
 
 ## Next step (2026-12-01)
 
