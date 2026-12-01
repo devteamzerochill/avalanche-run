@@ -80,6 +80,11 @@ What it took to get there:
 
 **Restore on a fresh install (same day):** the app uninstalled (all its data gone) and reinstalled. After signing in, Remove Ads showed Owned straight away from `iap_owned`; Restore purchases said restored and the backend logged one more `restore` event (01:04:20 local) with no new purchase or entitlement (still one `no_ads`). Shard packs are not restored, as intended.
 
+**Acknowledgement, recovery and refund (same day).** Checked with a temporary build of this branch with WebView debugging on (same signing key, never committed), reading the plugin's state over DevTools:
+- **Acknowledged:** Google reports the Remove Ads purchase `isAcknowledged: true`, so it isn't auto-refunded after 3 days.
+- **App closed between paying and the check:** with only `iap_verify` blocked in the page, a 500 pack (`GPA.3397-3825-2239-85799`) was paid and stayed unfinished (not consumed). After a force-stop and relaunch, the game sent it by itself: granted once by the backend, then consumed.
+- **Refund:** refunding the Remove Ads test order in Play Console (with the entitlement removed) revoked the purchase and the `no_ads` entitlement on the backend within seconds (a `refund` event). Google's refund notifications do reach the backend for Avalanche Run. After a restart the game read ownership again: Remove Ads not owned, ads on, banner showing.
+
 **Shard pack (same day, same setup, packs on):**
 - Google sold `avalanche_shards_500` twice (orders `GPA.3351-4626-4785-63810` and `GPA.3336-9494-4693-27016`). Each was granted once by the backend, so the game **consumes** packs correctly and they can be bought again.
 - **No Shards were credited, by design:** both `iap_events` rows have `balance_change` 0 and the wallet stayed at 1,830. The backend team confirmed (2026-12-02) that the Test route never credits real Shards, because the wallet is production. The reply says `test: true`, and the game now toasts "Test purchase worked. Test purchases don't add Shards." instead of claiming "+500 added" (`store.shardsTest`).
@@ -87,11 +92,10 @@ What it took to get there:
 ## Next step
 
 - **Pack crediting** can only be seen on the Production route (real Shards), once the backend switches it on for the store release: check the toast, the wallet and the `credited`/`balance` reply then.
-- **Acknowledgement:** not seen directly (a release build doesn't log it). Ask the backend team to read the order's acknowledgement state from Google, or check Play Console › Order management after 3 days: an unacknowledged purchase is refunded automatically.
 - **App Store:** create the six products and a sandbox account, then compile and test the iOS side on this Mac.
 
 ## Known gaps
 
-- The acknowledgement of the first purchase is unconfirmed (see Next step). Pack crediting is unverified until the Production route: Test never credits real Shards (see above).
+- Pack crediting is unverified until the Production route: Test never credits real Shards (see above).
 - The iOS side is uncompiled until the Mac build, as with the ads plugin.
 - A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.
