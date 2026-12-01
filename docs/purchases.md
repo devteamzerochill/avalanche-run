@@ -6,7 +6,7 @@ Owner decisions (DECISIONS 93):
 - 2026-12-01: Remove Ads costs **$9.99**, like the other games, and is a **store purchase only** (no Shards option). It turns off the banner and the ads between runs; the optional reward videos stay, because the player chooses them.
 - 2026-12-01: **Remove Ads first.** The Shard packs follow once the shared backend sells currency (its IAP-2).
 
-**Status:** the game side is built (branch `feature/in-app-purchases`) and points at the backend's Avalanche Run **Test** route, `POST https://zerochill.com/api/avalanche/iap/test` (`CONFIG.store.api`). The backend team wrote it on 2026-12-01; it answered 404 that day, so it isn't published yet. Test accepts only Apple Sandbox / TestFlight and Google license-tester purchases, so a store release needs the Production route instead. With `api` set to `null`, the Shards tab doesn't show and ads behave as before.
+**Status:** the game side is built (branch `feature/in-app-purchases`) and points at the backend's Avalanche Run **Test** route, `POST https://zerochill.com/api/avalanche/iap/test` (`CONFIG.store.api`). It is live (published 2026-12-01) and accepts only Apple Sandbox / TestFlight and Google license-tester purchases. The **Production** route, `POST https://zerochill.com/api/avalanche/iap/prod`, has the same contract but answers 403 `iap_off` until the backend team approves the store release; switch `CONFIG.store.api` to it for that release. On Production, Apple Sandbox purchases count only for the App Review demo account, so TestFlight testers can't unlock Remove Ads on their real accounts. With `api` set to `null`, the Shards tab doesn't show and ads behave as before.
 
 ## What is sold
 
@@ -47,19 +47,21 @@ Restore purchases sends every current Remove Ads purchase on the store account t
 
 ## What we ask of the backend team
 
-1. **Publish the Test route** and confirm it. Then the Production route, for the store release.
-2. **IAP-2:** the five Shard packs (ids above), crediting the shared Shards wallet.
-3. **The privacy policy** says "Shards are bought on zerochill.com, not in the game". Once purchases are live it should say they can be bought in the app through the App Store or Google Play, and list the purchase data (product, transaction id, time).
+1. ~~Publish the Test route~~ (live 2026-12-01). **Switch on the Production route** once the store release is approved.
+2. **Store access:** the backend's server checks purchases only in its own App Store Connect and Play Console, and Avalanche Run isn't in either. Tell them which Apple and Google developer accounts it's in, and give their Google service account access to Avalanche Run's Play Console (view financial data, manage orders). Until then every `iap_verify` fails and purchases stay unfinished.
+3. **App Review account:** send them the zerochill.com account given to App Review, before the iOS submission.
+4. **IAP-2:** the five Shard packs (ids above), crediting the shared Shards wallet.
+5. **The privacy policy** says "Shards are bought on zerochill.com, not in the game". Once purchases are live it should say they can be bought in the app through the App Store or Google Play, and list the purchase data (product, transaction id, time).
 
-Still to tell them: Avalanche Run keeps the optional reward videos for Remove Ads owners (owner, 2026-12-01), a deliberate exception to "no ads of any kind".
+The backend team has noted (2026-12-01) that Avalanche Run keeps the optional reward videos for Remove Ads owners, a deliberate exception to "no ads of any kind".
 
 ## What we ask of the owner
 
-- **Play Console:** upload an Android build with the purchase package (it brings Google Play Billing) to a testing track; Google won't allow one-time products before that. Then create `avalanche_remove_ads` ($9.99, one-time). License testers for testing.
+- **Play Console:** done 2026-12-01: v0.0.1 (build 2) is on Internal testing and `avalanche_remove_ads` is active. Add each test Google account under License testing and as an internal tester.
 - **App Store Connect:** create `avalanche_remove_ads` ($9.99, non-consumable) and a sandbox account. The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
 
 ## Known gaps
 
-- Nothing has been tried against the real route yet: it wasn't published on 2026-12-01.
+- Tested 2026-12-01 on BlueStacks with the signed v0.0.1 (build 2): Google Play returns `avalanche_remove_ads` with its local price (₱715.00). No purchase yet: it waits for the backend's Play Console access (item 2 above), so grant, acknowledge and Restore are unverified.
 - The iOS side is uncompiled until the Mac build, as with the ads plugin.
 - A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.
