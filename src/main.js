@@ -1672,7 +1672,7 @@ class Game {
       live.pushAll();
     } else if (r.reason !== 'cancelled') {
       this.audio.play('deny');
-      this.ui.toast(r.message || t(r.reason === 'pending' ? 'store.pending' : r.reason === 'check' ? 'store.later' : 'store.failed'));
+      this.ui.toast(r.message || t({ pending: 'store.pending', check: 'store.later', server: 'store.server' }[r.reason] || 'store.failed'));
     }
   }
 

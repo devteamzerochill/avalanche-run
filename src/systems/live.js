@@ -136,10 +136,15 @@ export class LiveBackend {
   async call(method, path, body, needsUser) {
     if (needsUser && !(await this.fresh())) throw new ApiError(401, { message: 'not authenticated', code: 'SESSION' });
     for (let pass = 0; pass < 2; pass++) {
-      const headers = { 'Content-Type': 'application/json', apikey: this.key };
-      if (this.session) headers.Authorization = 'Bearer ' + this.session.access_token;
       // A full URL is a website route (signed with the same session), not the database.
-      const res = await fetch(/^https:/.test(path) ? path : this.url + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      const site = /^https:/.test(path);
+      const headers = { 'Content-Type': 'application/json' };
+      // Only the database takes the public key. Website routes allow just
+      // Authorization and Content-Type from the app, so an extra header makes the
+      // WebView block the call before it is sent.
+      if (!site) headers.apikey = this.key;
+      if (this.session) headers.Authorization = 'Bearer ' + this.session.access_token;
+      const res = await fetch(site ? path : this.url + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
       const json = await res.json().catch(() => null);
       if (res.ok) return json;
       // An expired token: refresh once and repeat the same request.

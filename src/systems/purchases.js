@@ -58,14 +58,17 @@ export class Purchases {
 
   // Resolves { ok, reason, message }. reason: 'cancelled', 'pending' (Google's
   // pay-later methods: granted once it clears), 'store', 'refused' (never valid:
-  // message is the backend's text for the player), or 'check' (try again later).
+  // message is the backend's text for the player), 'check' (paid, but not checked
+  // yet: it goes through later) or 'server' (the backend couldn't be reached
+  // before checkout, so nothing was charged).
   async buy(id, live) {
     try {
       await this.owned(live);
     } catch (e) {
-      return { ok: false, reason: 'check' };
+      console.warn('iap_owned:', e && e.message);
+      return { ok: false, reason: 'server' };
     }
-    if (!this.token) return { ok: false, reason: 'check' };
+    if (!this.token) return { ok: false, reason: 'server' };
     let t;
     try {
       t = await this.p.purchaseProduct({
