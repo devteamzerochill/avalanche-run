@@ -100,7 +100,12 @@ export class Purchases {
     }
     if (r && r.ok && (r.status === 'granted' || r.status === 'already_granted')) {
       await this.finish(t).catch((e) => console.warn('finish purchase:', e && e.message));
-      return { ok: true, status: r.status };
+      // A pack's reply also says how many Shards this call added (0 on a resend)
+      // and the wallet balance now, which can be negative after a refund.
+      const out = { ok: true, status: r.status };
+      if (Number.isFinite(r.credited)) out.credited = r.credited;
+      if (Number.isFinite(r.balance)) out.balance = r.balance;
+      return out;
     }
     if (r && r.ok === false && r.final) {
       await this.finish(t).catch((e) => console.warn('finish purchase:', e && e.message));

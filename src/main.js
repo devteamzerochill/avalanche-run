@@ -1660,7 +1660,14 @@ class Game {
     const r = await this.purchases.buy(id, live).finally(() => this.ui.done('store'));
     if (r.ok) {
       this.audio.play('buy');
-      this.ui.toast(t(id === CONFIG.store.noAds.id ? 'store.noAdsDone' : 'store.shardsDone', { n: (CONFIG.store.packs.find((p) => p.id === id) || {}).shards }));
+      const pack = CONFIG.store.packs.find((p) => p.id === id);
+      this.ui.toast(t(pack ? 'store.shardsDone' : 'store.noAdsDone', { n: r.credited > 0 ? r.credited : pack && pack.shards }));
+      // The backend's balance shows at once; the profile reload below confirms it.
+      if (pack && r.balance != null && this.host.profile) {
+        this.host.profile = Object.assign({}, this.host.profile, { shards: r.balance });
+        this.useProfile();
+        if (this.ui.panelName === 'shop') this.ui.renderPanel();
+      }
       this.readOwned(live);
       live.pushAll();
     } else if (r.reason !== 'cancelled') {
