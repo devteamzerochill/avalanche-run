@@ -1,6 +1,6 @@
 # Avalanche Run: working notes
 
-A mobile-first arcade snowboard runner (three.js r160, vendored) rebuilt from a minified playable-ad prototype. You ride as the **Zero Chill fox** (the owner's company mascot) and outrun an avalanche down a seeded daily mountain. The owner directs the look and feel; read `DECISIONS.md` (96 numbered entries; 93 is on the in-app purchases branch) before changing anything. It records why each choice was made.
+A mobile-first arcade snowboard runner (three.js r160, vendored) rebuilt from a minified playable-ad prototype. You ride as the **Zero Chill fox** (the owner's company mascot) and outrun an avalanche down a seeded daily mountain. The owner directs the look and feel; read `DECISIONS.md` (96 numbered entries) before changing anything. It records why each choice was made.
 
 ## Commands
 
@@ -20,7 +20,7 @@ node tools/serve.mjs 8124     # dev server from this folder; open /index.html, /
 cd mobile; node build-apps.mjs 1.0.1    # new version + build number; no argument rebuilds the current one. mobile/builds/<app>-v<X.Y.Z>.zip: debug APK, release APK and AAB, and the Xcode project
 ```
 
-The apps show ads through Unity LevelPlay via our own plugin (`mobile/android/.../AdsPlugin.java`, `src/systems/ads.js`; DECISIONS 85, `docs/ads.md`); the web game has none. Release builds are signed only with the owner's `mobile/android/keystore.properties` (never committed). The iOS project (`mobile/ios/App/App.xcodeproj`) builds in Xcode on a Mac. What the stores still need: `docs/store-readiness.md` (DECISIONS 92).
+The apps show ads through Unity LevelPlay via our own plugin (`mobile/android/.../AdsPlugin.java`, `src/systems/ads.js`; DECISIONS 85, `docs/ads.md`); the web game has none. Release builds are signed only with the owner's `mobile/android/keystore.properties` (never committed). The iOS project (`mobile/ios/App/App.xcodeproj`) builds in Xcode on a Mac. Remove Ads (and later Shard packs) are sold in the apps through `@capgo/native-purchases` (`src/systems/purchases.js`) and Zero Chill's shared purchase backend, which checks and grants each purchase (DECISIONS 93, `docs/purchases.md`; off until `CONFIG.store.api` is set). What the stores still need: `docs/store-readiness.md` (DECISIONS 92).
 
 Icon and splash art: `node tools/app-icon.mjs` with the dev server on 8124 (DECISIONS 80). A debug build's WebView can be inspected over adb (`webview_devtools_remote_<pid>`).
 
@@ -52,6 +52,10 @@ Build outputs in `dist/`:
 - `avalanche-run-artifact.html`: the player without `<html>/<head>/<body>`, for the claude.ai artifact.
 
 Useful query flags: `?bot=1`, `?seed=123`, `?test`, `?ad`, `?portrait`, `?fps`, `?bench=20` and `?bench=parts` (post their report to the race server; read them at `<server>/bench`, DECISIONS 94, 95), `?record`. Debug hook: `window.__GAME` (`info()`, `begin()`, `back()`, `bot(on, { human: true })`, `step(n)`, `game`).
+
+## Before releasing the phone apps
+
+**In-app purchases still use the backend's Test route.** `CONFIG.store.api` in `src/config.js` is `https://zerochill.com/api/avalanche/iap/test`. It accepts only license-tester and Sandbox/TestFlight purchases, records them as `env: test` and never credits real Shards. A store release must switch it to `https://zerochill.com/api/avalanche/iap/prod` (same contract) and rebuild. Do this only after the backend team confirms the Production route is on; until then it answers 403 `iap_off`, which leaves real buyers paid but ungranted. Then buy a Shard pack on the release build and check that real Shards arrive (the toast, the wallet, `credited` and `balance`). Raise this whenever a release, a store submission or a production build comes up. Every other release item is in `docs/store-readiness.md` (owner, 2026-12-02).
 
 ## zerochill.com integration
 
