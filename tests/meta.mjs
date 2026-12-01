@@ -31,6 +31,20 @@ export function runMetaTests() {
     eq(new Store(mem).profile.best, 0, 'corrupt save falls back to defaults');
   });
 
+  test('first ride: recognize returning players and persist earned practice skills', () => {
+    const mem = memory();
+    eq(new Store(mem).profile.firstRideChosen, false);
+    mem.setItem('avalanche-run-2', JSON.stringify({ totals: { runs: 2 }, flakes: 12 }));
+    const store = new Store(mem);
+    eq(store.profile.firstRideChosen, true);
+    store.profile.practiceSkills.push('carve');
+    store.save();
+    const p = new Store(mem).profile;
+    eq(p.practiceSkills.join(), 'carve');
+    eq(p.flakes, 12);
+    eq(p.totals.runs, 2);
+  });
+
   test('daily: best-today, runs and ghost reset at the UTC day change; personal best stays', () => {
     const p = new Store(memory()).profile;
     startRun(p, '2026-11-17');

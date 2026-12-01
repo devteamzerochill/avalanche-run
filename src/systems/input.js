@@ -54,6 +54,8 @@ export class Input {
   }
 
   down(e) {
+    this.pointer = true;
+    this.keyboard = false;
     this.onFirst();
     if (!this.active()) return;
     try {
@@ -128,6 +130,7 @@ export class Input {
     if (e.repeat) return;
     this.keys[k] = true;
     if (!this.active()) return;
+    this.keyboard = true;
     this.onFirst();
     if (k === ' ' || k === 'ArrowUp' || k === 'w') {
       e.preventDefault();

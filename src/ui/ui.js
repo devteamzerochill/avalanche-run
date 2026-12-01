@@ -60,6 +60,13 @@ function raceReason(r) {
   return t('race.reason.' + key);
 }
 
+function rideCause(s) {
+  let key = 'cause.' + s.cause;
+  if (s.cause === 'caught') key += '.' + (s.causeDetail || 'slow');
+  else if (s.causeDetail && t(key + '.' + s.causeDetail) !== key + '.' + s.causeDetail) key += '.' + s.causeDetail;
+  return t(key);
+}
+
 function clockText(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -108,6 +115,7 @@ export class UI {
       e.stopImmediatePropagation();
     }, true);
     press($('playBtn'), () => hooks.play());
+    press($('practiceSkip'), () => hooks.chooseRide(false));
     press($('pauseBtn'), () => hooks.pause());
     press($('resumeBtn'), () => hooks.resume());
     press($('restartBtn'), () => hooks.restart());
@@ -118,6 +126,7 @@ export class UI {
     press($('specLeave'), () => this.hooks.specLeave());
     press($('againBtn'), () => hooks.again());
     press($('endDouble'), () => ($('endDouble').classList.add('hidden'), hooks.adDouble()));
+    press($('endPractice'), () => hooks.chooseRide(true));
     press($('backBtn'), () => hooks.back());
     press($('panelClose'), () => this.closePanel());
     press(this.el.titleCta, () => hooks.cta());
@@ -127,6 +136,7 @@ export class UI {
     press($('tRace'), () => this.openPanel(this.raceIn() ? 'lobby' : 'race'));
     press($('rcGo'), () => {
       const R = this.raceClient();
+      if (!this.hooks.seenRaceGuide() && !this.raceIn()) return this.openPanel('race');
       if (!this.raceSignedIn()) return this.openPanel(this.live() ? 'account' : 'race');
       if (R && R.status === 'online' && R.next && !R.next.in && !(R.balance != null && R.balance < R.next.fee)) return this.hooks.raceCheckIn();
       this.openPanel(this.raceIn() ? 'lobby' : 'race');
@@ -495,6 +505,7 @@ export class UI {
     const done = R.results && R.race && R.results.race === R.race.id;
     const back = game && game.inRace && game.out ?`<button class="btn primary" id="raceBack">${esc(t('race.back'))}</button>` : '';
     if (tab === 'race') {
+      html += `<details class="guide-topic"><summary>${esc(t('race.how.title'))}</summary><p>${esc(t('race.rules'))} ${esc(t('race.autoStart'))}</p></details>`;
       // Out of the race, waiting for the others.
       if (R.race && !done && game && game.out) html += `<div class="race-hero out"><span class="lbl">${esc(t('race.outAt'))}</span><b class="clock">${game.dist} m</b><p data-left>${esc(t('race.waiting', { n: R.left }))}</p></div>`;
       if (R.next) {
@@ -933,6 +944,11 @@ export class UI {
   }
 
   // --- pause / end --------------------------------------------------------
+  practiceHud(count) {
+    $('practiceSkip').classList.toggle('hidden', count == null);
+    if (count != null) $('practiceCount').textContent = count + '/4';
+  }
+
   showPause(on) {
     this.el.pause.classList.toggle('hidden', !on);
   }
@@ -942,10 +958,7 @@ export class UI {
     const s = data.summary;
     const title = CONFIG.ad.endTitle || t(s.outcome === 'timeout' ? 'end.title.timeout' : s.outcome === 'caught' ? 'end.title.caught' : 'end.title.crash');
     $('endTitle').textContent = title;
-    let key = 'cause.' + s.cause;
-    if (s.cause === 'caught') key += '.' + (s.causeDetail || 'slow');
-    else if (s.causeDetail && t(key + '.' + s.causeDetail) !== key + '.' + s.causeDetail) key += '.' + s.causeDetail;
-    $('endCause').textContent = CONFIG.ad.endSub || t(key);
+    $('endCause').textContent = CONFIG.ad.endSub || rideCause(s);
     $('endScore').textContent = '0';
     $('endBest').classList.toggle('hidden', !data.result.newBest);
     // On the website the local CPU rank never shows; online runs show their save status instead.
@@ -1184,6 +1197,10 @@ export class UI {
   // --- panels -------------------------------------------------------------
   openPanel(name) {
     this.panelName = name;
+    if (name === 'race' && !this.hooks.seenRaceGuide()) {
+      this.raceTab = 'race';
+      this.hooks.raceGuideSeen();
+    }
     if (name === 'settings') this.settingsTab = 'game'; // always reopens on its Game tab
     if (name === 'ranks' && this.host()) this.hooks.refreshOnline();
     if (name === 'ranks' && this.raceClient()) this.raceClient().requestBoard();
@@ -1230,19 +1247,40 @@ export class UI {
     const body = this.el.panelBody;
     const name = this.panelName;
     const p = this.profile();
-    const titles = { lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
+    const titles = { firstRide: 'ft.practice', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
     // With races on, Ranks has two tabs: today's mountain and the race leaders.
     const raceRanks = name === 'ranks' && !!this.raceClient();
     const ranksTab = raceRanks ? this.ranksTab || 'daily' : 'daily';
     this.el.panelTitle.textContent = t(name === 'ranks' && ranksTab === 'race' ? 'ranks.raceTitle' : titles[name]);
     if (name === 'race') {
       this.racePanel(body);
-    } else if (name === 'how') {
-      const rows = [['steer', '👆'], ['jump', '⤴️'], ['grab', '✊'], ['avoid', '🌲'], ['dash', '⏩'], ['wall', '🌨️'], ['daily', '🗓️']];
-      body.innerHTML =
-        rows.map(([k, ico]) => `<div class="row tight"><div class="ico">${ico}</div><div class="grow"><h3>${esc(t('how.' + k + '.h'))}</h3><p>${esc(t('how.' + k))}</p></div></div>`).join('') +
-        `<button class="btn primary" id="howOk">${esc(t('how.ok'))}</button>`;
-      press($('howOk'), () => this.closePanel());
+    } else if (name === 'how' || name === 'firstRide' || name === 'practiceResult') {
+      const result = name === 'practiceResult' ? this.hooks.practiceResult() : null;
+      const skills = result ? result.skills : this.hooks.practiceSkills();
+      const checklist = ['carve', 'jump', 'grab', 'dash'].map(id =>
+        `<li>${skills.includes(id) ? '✓' : '○'} ${esc(t('ft.' + id))}</li>`).join('');
+      const action = (id, key, primary) => `<button id="${id}" class="btn${primary ? ' primary' : ''}">${esc(t(key))}</button>`;
+      const note = (key) => `<p class="note">${esc(t(key))}</p>`;
+      if (name === 'how') {
+        const topics = [[p.settings.tapSteer ? 'hint.tapSteer' : 'how.steer.h', 'ft.controls'], ['how.jump.h', 'how.jump'], ['how.grab.h', 'how.grab'], ['how.avoid.h', 'how.avoid'],
+          ['ft.score', 'ft.scoreHelp'], ['title.daily', 'how.daily'], ['nav.missions', 'ft.progressHelp'], ['nav.riders', 'ft.shopHelp'], ['race.title', 'race.rules']];
+        body.innerHTML = action('practiceGo', 'ft.replay', true) + `<ul class="practice-skills">${checklist}</ul>` +
+          topics.map(([title, info]) => `<details class="guide-topic"><summary>${esc(t(title))}</summary><p>${esc(t(info))}</p></details>`).join('') +
+          ['missions', 'shop', 'ranks', ...(this.raceClient() ? ['race'] : [])].map(id =>
+            action('guide-' + id, { shop: 'nav.riders', missions: 'nav.missions', ranks: 'nav.ranks', race: 'race.title' }[id])).join('');
+        for (const id of ['missions', 'shop', 'ranks', 'race']) {
+          const button = $('guide-' + id);
+          if (button) press(button, () => { this.closePanel(); this.openPanel(id === 'race' && this.raceIn() ? 'lobby' : id); });
+        }
+      } else {
+        const summary = result?.summary;
+        const recap = summary ? `<p class="practice-score"><b>${summary.score} ${esc(t('unit.pts'))}</b> · ${esc(t('end.ridden', { n: summary.distance }))}</p>` +
+          (summary.cause && summary.cause !== 'timeout' ? `<p class="note">${esc(rideCause(summary))}</p>` : '') : '';
+        body.innerHTML = recap + note('ft.intro') + `<ul class="practice-skills">${checklist}</ul>` +
+          action('practiceGo', result ? 'ft.replay' : 'ft.practice', !result) + action('practiceSolo', result ? 'title.solo' : 'ft.skip', !!result);
+        press($('practiceSolo'), () => this.hooks.chooseRide(false));
+      }
+      press($('practiceGo'), () => this.hooks.chooseRide(true));
     } else if (name === 'missions') {
       const M = CONFIG.meta;
       const next = nextStreakReward(p);
