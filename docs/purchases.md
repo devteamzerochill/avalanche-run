@@ -78,14 +78,18 @@ What it took to get there:
 - **Fixed:** "Payment received" no longer shows when the server can't be reached before checkout (nothing was charged then): new `store.server` message.
 - **Play setup:** Google answers `ITEM_UNAVAILABLE` (code 4, "item could not be found") until the tester account is opted in to Internal testing and Play has made the app visible to it, which took about 20 minutes here after opting in. The sideloaded APK could buy once that happened.
 
+**Shard pack (same day, same setup, packs on):**
+- Google sold `avalanche_shards_500` twice (orders `GPA.3351-4626-4785-63810` and `GPA.3336-9494-4693-27016`). Each was granted once by the backend, so the game **consumes** packs correctly and they can be bought again.
+- **No Shards were credited:** both `iap_events` rows have `balance_change` 0 and the wallet stayed at 1,830. On the Test route the other games credit a separate test balance (`bramble_test_shards`, `wreck_test_shards`, `lrl_test_shards`); Avalanche Run has none, so the backend team was asked where its test Shards go and what `credited`/`balance` the reply carries.
+
 ## Next step
 
+- **Backend:** a test Shards balance for Avalanche Run (or the answer on where test packs credit), then buy a pack again and check the toast and the wallet.
 - **Acknowledgement:** not seen directly (a release build doesn't log it). Ask the backend team to read the order's acknowledgement state from Google, or check Play Console › Order management after 3 days: an unacknowledged purchase is refunded automatically.
-- **A Shard pack purchase** (packs are on since 2026-12-02): check `credited` and `balance`, and that the pack is consumed so it can be bought again.
 - **App Store:** create the six products and a sandbox account, then compile and test the iOS side on this Mac.
 
 ## Known gaps
 
-- The acknowledgement of the first purchase is unconfirmed (see Next step). No Shard pack bought yet.
+- The acknowledgement of the first purchase is unconfirmed (see Next step). Pack crediting on the Test route is unverified: the backend credited 0 (see above).
 - The iOS side is uncompiled until the Mac build, as with the ads plugin.
 - A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.
