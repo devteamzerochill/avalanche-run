@@ -1,14 +1,15 @@
 // In-app purchases in the phone apps (DECISIONS 93, docs/purchases.md), through
-// @capgo/native-purchases and Zero Chill's shared purchase backend
-// (docs/shared-iap.md in the zerochill.com project). Remove Ads first; the Shard
-// packs follow once the backend sells currency (its IAP-2).
+// @capgo/native-purchases and Zero Chill's shared purchase backend (its Avalanche
+// Run route, CONFIG.store.api). Remove Ads first; the Shard packs follow once the
+// backend sells currency (its IAP-2).
 //
 // The game never grants anything itself. Before checkout it asks the backend
 // what the player owns (iap_owned), whose account_token goes with the purchase so
 // it can't be claimed by another account. After the store says purchased, the
 // backend checks it with Apple or Google (iap_verify) and grants it once; only
 // then is the purchase finished. A purchase that never reached the check stays
-// unfinished and is sent again on the next launch with the same request key.
+// unfinished and is sent again on the next launch; the backend never grants twice
+// (a repeat answers already_granted), so resending is safe.
 import { CONFIG } from '../config.js';
 
 const plugin = () => (typeof window !== 'undefined' && window.__APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NativePurchases) || null;
@@ -18,18 +19,6 @@ const SELLING = (S.packsOn ? S.packs : []).concat(S.noAds);
 const IDS = SELLING.map((p) => p.id);
 const consumable = (id) => id !== S.noAds.id;
 
-// The backend's errors after which a purchase is closed for good: finishing it
-// stops the store from sending it back every launch. Every other error leaves
-// it open to retry (docs/shared-iap.md, error table).
-const CLOSE = ['purchase_canceled', 'purchase_refunded'];
-
-// One request key per store purchase, the same on every retry and after a
-// restart, so the backend replays its answer instead of granting twice.
-async function keyFor(t) {
-  const id = t.purchaseToken || t.transactionId || '';
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
-  return 'avalanche-' + [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 export class Purchases {
   constructor() {
@@ -67,8 +56,9 @@ export class Purchases {
     return r.entitlements || [];
   }
 
-  // Resolves { ok, reason }. reason: 'cancelled', 'pending' (Google's pay-later
-  // methods: granted once it clears), 'store', or 'check'.
+  // Resolves { ok, reason, message }. reason: 'cancelled', 'pending' (Google's
+  // pay-later methods: granted once it clears), 'store', 'refused' (never valid:
+  // message is the backend's text for the player), or 'check' (try again later).
   async buy(id, live) {
     try {
       await this.owned(live);
@@ -92,25 +82,31 @@ export class Purchases {
     return this.deliver(t, live);
   }
 
+  // The backend answers ok, or a refusal that is final (fake, refunded, another
+  // app or environment: finish it so the store stops sending it back) or not
+  // (pending, another account signed in: leave it for a later launch). Faults
+  // (401, 503, any other error status, no answer) leave it unfinished too.
   async deliver(t, live) {
     const google = platform() === 'android';
-    const body = { op: 'iap_verify', key: await keyFor(t), store: google ? 'google' : 'apple', product_id: t.productIdentifier };
+    const body = { op: 'iap_verify', store: google ? 'google' : 'apple', product_id: t.productIdentifier };
     if (google) body.purchase_token = t.purchaseToken || t.transactionId;
     else body.transaction_id = t.transactionId;
     let r;
     try {
       r = await live.call('POST', S.api, body, true);
     } catch (e) {
-      const error = (e && e.body && e.body.error) || '';
-      if (CLOSE.includes(error)) await this.finish(t).catch((err) => console.warn('finish purchase:', err && err.message));
-      // Not reached, store unavailable, session lost or still pending: left open for the next launch.
-      return { ok: false, reason: error === 'purchase_pending' ? 'pending' : CLOSE.includes(error) ? 'store' : 'check' };
+      r = e && e.body && e.body.ok === false ? e.body : null; // a refusal sent with an error status
+      if (!r) return { ok: false, reason: 'check' };
     }
-    if (r && (r.status === 'granted' || r.status === 'already_granted')) {
+    if (r && r.ok && (r.status === 'granted' || r.status === 'already_granted')) {
       await this.finish(t).catch((e) => console.warn('finish purchase:', e && e.message));
       return { ok: true, status: r.status };
     }
-    return { ok: false, reason: 'check' };
+    if (r && r.ok === false && r.final) {
+      await this.finish(t).catch((e) => console.warn('finish purchase:', e && e.message));
+      return { ok: false, reason: 'refused', message: r.message || '' };
+    }
+    return { ok: false, reason: r && r.reason === 'purchase_pending' ? 'pending' : 'check' };
   }
 
   finish(t) {

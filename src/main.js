@@ -1665,7 +1665,7 @@ class Game {
       live.pushAll();
     } else if (r.reason !== 'cancelled') {
       this.audio.play('deny');
-      this.ui.toast(t(r.reason === 'pending' ? 'store.pending' : r.reason === 'check' ? 'store.later' : 'store.failed'));
+      this.ui.toast(r.message || t(r.reason === 'pending' ? 'store.pending' : r.reason === 'check' ? 'store.later' : 'store.failed'));
     }
   }
 

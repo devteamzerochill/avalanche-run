@@ -208,22 +208,24 @@ export const CONFIG = {
   // Zero Chill's shared purchase backend. Store product ids, the same in App Store
   // Connect and Play Console. The stores show the real local price; usd is only a fallback.
   store: {
-    // The shared backend's Avalanche Run route (iap_owned, iap_verify). null until
-    // the backend team sends it: until then the apps sell nothing and show ads as before.
-    api: null,
+    // The shared backend's Avalanche Run route (iap_owned, iap_verify). Test only
+    // accepts Apple Sandbox / TestFlight and Google license-tester purchases, so a
+    // store release needs the Production route here. null: the apps sell nothing
+    // and show ads as before.
+    api: 'https://zerochill.com/api/avalanche/iap/test',
     // Remove Ads: $9.99 like the other Zero Chill games, store purchase only (owner,
     // 2026-12-01). The id follows the shared <game>_remove_ads rule.
     noAds: { id: 'avalanche_remove_ads', usd: '9.99' },
     // Shard packs match the zerochill.com Shards page at 100 Shards per $1, with no
     // bonus (owner, 2026-11-26). Off until the shared backend sells currency (IAP-2);
-    // the ids are placeholders until the backend team confirms the pattern.
+    // ids confirmed by the backend team (the game prefix is required on Apple).
     packsOn: false,
     packs: [
-      { id: 'shards_500', shards: 500, usd: '4.99' },
-      { id: 'shards_1500', shards: 1500, usd: '14.99' },
-      { id: 'shards_2500', shards: 2500, usd: '24.99' },
-      { id: 'shards_5000', shards: 5000, usd: '49.99' },
-      { id: 'shards_10000', shards: 10000, usd: '99.99' },
+      { id: 'avalanche_shards_500', shards: 500, usd: '4.99' },
+      { id: 'avalanche_shards_1500', shards: 1500, usd: '14.99' },
+      { id: 'avalanche_shards_2500', shards: 2500, usd: '24.99' },
+      { id: 'avalanche_shards_5000', shards: 5000, usd: '49.99' },
+      { id: 'avalanche_shards_10000', shards: 10000, usd: '99.99' },
     ],
   },
 
