@@ -269,6 +269,7 @@ body.q-low *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importa
 #banner.dash #bannerSmall{color:var(--accent);font-size:calc(40px*var(--s))}
 #banner.count #bannerBig{font-size:calc(150px*var(--s));color:var(--reward)}
 #banner.go #bannerBig{font-size:calc(var(--fit,120px)*var(--s));color:#5dffa0}
+#banner.practice-complete #bannerBig{transform:skewY(-4deg)}
 #banner.count,#banner.go{top:28%}
 #combo{background:linear-gradient(#fff36b,#ff9d1e);border:3px solid var(--ink);font-style:italic;font-size:calc(26px*var(--s));box-shadow:0 5px 0 var(--ink);padding:4px 18px}
 #combo.on{transform:translateX(-50%) scale(1) rotate(-3deg) skewX(-8deg)}
@@ -961,4 +962,5 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 .guide-topic p,.practice-score{margin:6px 0}
 .practice-objective{flex:none;margin:0;overflow:hidden;border-radius:12px;background:#152941}
 .practice-objective img{display:block;width:100%;height:auto}
-.practice-objective figcaption{padding:8px 12px;color:white;font-weight:750;line-height:1.25}
+.practice-objective ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;margin:0;padding:0;color:white;text-align:center;font-size:calc(13px*var(--s));font-weight:800;line-height:1.2}
+.practice-objective li{padding:8px 3px;align-self:center;overflow-wrap:anywhere}

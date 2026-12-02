@@ -102,7 +102,7 @@ fs.mkdirSync(path.join(dist, 'web/assets/audio'), { recursive: true });
 fs.writeFileSync(path.join(dist, 'web/game.js'), bundle);
 const gameTag = `<script src="game.js?v=${zlib.crc32 ? zlib.crc32(bundle).toString(36) : bundle.length.toString(36)}"></script>`;
 fs.writeFileSync(path.join(dist, 'web/index.html'), page(`<style>${css}</style>`, gameTag));
-const objectiveArt = 'assets/outrun-the-avalanche.webp';
+const objectiveArt = 'assets/ride-to-multiplayer.webp';
 fs.copyFileSync(path.join(root, objectiveArt), path.join(dist, 'web', objectiveArt));
 const audioDir = path.join(root, 'assets/audio');
 const audio = fs.readdirSync(audioDir).filter((f) => f.endsWith('.mp3'));

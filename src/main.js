@@ -1356,7 +1356,7 @@ class Game {
       case 'practiceSkill':
         this.practiceSkill(ev.skill);
         if (ev.skill === 'dash') {
-          ui.banner(t('ft.complete'), '', 'go', 2.8);
+          ui.banner(t('ft.complete'), '', 'go', 2.8, 'practice-complete');
           this.audio.play('win');
           this.audio.play('crowd', { big: true });
         }

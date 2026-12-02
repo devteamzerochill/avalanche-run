@@ -683,7 +683,7 @@ export class UI {
     setTimeout(() => n.remove(), 1500);
   }
 
-  banner(big, small, kind, dur) {
+  banner(big, small, kind, dur, modifier) {
     if (kind !== 'count' && kind !== 'go') {
       this.callout(big || small, (kind || '') + (big ? ' major' : ''));
       return;
@@ -692,6 +692,7 @@ export class UI {
     this.el.bannerBig.textContent = big || '';
     this.el.bannerSmall.textContent = small || '';
     b.className = kind || '';
+    if (modifier) b.classList.add(modifier);
     // "GO!" fills the screen; longer words (WINNER!, ¡GANADOR!) shrink to fit.
     const len = [...(big || '')].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1.5 : 1), 0);
     b.style.setProperty('--fit', (kind === 'go' && len > 3 ? Math.min(120, Math.floor(380 / (len * 0.68))) : 120) + 'px');
@@ -1279,8 +1280,9 @@ export class UI {
         let objective = '';
         if (result) {
           const art = window.__ASSETS__?.practiceObjective;
-          const src = art ? 'data:image/webp;base64,' + art : 'assets/outrun-the-avalanche.webp';
-          objective = `<figure class="practice-objective"><img src="${esc(src)}" width="960" height="320" alt=""><figcaption>${esc(t('ft.objective'))}</figcaption></figure>`;
+          const src = art ? 'data:image/webp;base64,' + art : 'assets/ride-to-multiplayer.webp';
+          const steps = ['ride', 'collect', 'customize', 'race'].map(step => `<li>${esc(t('ft.loop.' + step))}</li>`).join('');
+          objective = `<figure class="practice-objective"><img src="${esc(src)}" width="960" height="320" alt=""><figcaption><ol>${steps}</ol></figcaption></figure>`;
         }
         body.innerHTML = objective + recap + note('ft.intro') + `<ul class="practice-skills">${checklist}</ul>` +
           action('practiceGo', result ? 'ft.replay' : 'ft.practice', !result) + action('practiceSolo', result ? 'title.solo' : 'ft.skip', !!result);
