@@ -69,7 +69,7 @@ The backend team has noted (2026-12-01) that Avalanche Run keeps the optional re
   - All six products created with price, all countries, and an English name and description; status "Prepare for Submission". Family Sharing is off, because ownership follows the zerochill.com account.
     - Remove Ads, $9.99 (Apple ID 6841980769).
     - Packs: 500 / 1,500 / 2,500 / 5,000 / 10,000 Shards at $4.99 / $14.99 / $24.99 / $49.99 / $99.99, described as "N Shards for your Zero Chill account."
-  - A Sandbox tester is still to make.
+  - Sandbox tester "Avalanche Sandbox" (United States) created 2026-12-02; the owner signs it in on the phone.
   - Each product needs a review screenshot when the first one is submitted with an app version.
   - Dashboard quirks:
     - A product's availability saves only through the page's own **Save** button, and only once the app itself has a price and availability.
@@ -99,13 +99,23 @@ What it took to get there:
 - Google sold `avalanche_shards_500` twice (orders `GPA.3351-4626-4785-63810` and `GPA.3336-9494-4693-27016`). Each was granted once by the backend, so the game **consumes** packs correctly and they can be bought again.
 - **No Shards were credited, by design:** both `iap_events` rows have `balance_change` 0 and the wallet stayed at 1,830. The backend team confirmed (2026-12-02) that the Test route never credits real Shards, because the wallet is production. The reply says `test: true`, and the game now toasts "Test purchase worked. Test purchases don't add Shards." instead of claiming "+500 added" (`store.shardsTest`).
 
+## First iPhone purchases (2026-12-02)
+
+Debug build of `feature/ios-build` on the owner's iPhone (Xcode 27.2, signed by Rearden Metals), against the Test route, signed in to the Sandbox tester:
+- **Prices:** all six products load. They showed in pesos before the Sandbox sign-in and in dollars after it, since the tester is in the US.
+- **Shard pack:** Apple sold `avalanche_shards_500`. The backend logged one `purchase` event (store `apple`, env `test`, `balance_change` 0, as on Android) and the game finished the transaction.
+- **Remove Ads:** Apple sold `avalanche_remove_ads` (transaction 2000001274335726). The backend logged one `purchase` event granting `no_ads`, and the game finished the transaction only after that. After a cold relaunch nothing was unfinished, the game never asked for a banner, and the title screen showed none (screenshot checked).
+- **Restore:** Apple returned the Remove Ads purchase and the game sent it to the check again. The backend logged `restore` events only, with no second purchase or entitlement. One tap ran the restore twice at once, about half a second apart on the server (two `restore` events). That's harmless, since the backend never grants twice, but the cause isn't found yet.
+- **Not tested yet:** an Apple refund. It reaches the game only through App Store Server Notifications, which the backend team still has to connect for this app (see "What we ask of the backend team").
+
 ## Next step
 
 - **Pack crediting** can only be seen on the Production route (real Shards), once the backend switches it on for the store release: check the toast, the wallet and the `credited`/`balance` reply then.
-- **App Store:** create the six products and a sandbox account, then compile and test the iOS side on this Mac.
+- **App Store:** the backend team connects App Store Server Notifications for Apple ID 6841979680; then refund the Sandbox Remove Ads purchase and check that ads come back after a restart.
 
 ## Known gaps
 
 - Pack crediting is unverified until the Production route: Test never credits real Shards (see above).
-- The iOS side is uncompiled until the Mac build, as with the ads plugin.
+- Apple refunds are untested until the backend connects App Store Server Notifications for Avalanche Run.
+- Restore on iOS runs twice per tap (harmless, cause not found).
 - A purchase made while signed in to one account and sent again after signing in to another is skipped, since its account token no longer matches. It is sent once the first account signs in again.
