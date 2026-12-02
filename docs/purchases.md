@@ -63,8 +63,18 @@ The backend team has noted (2026-12-01) that Avalanche Run keeps the optional re
 ## What we ask of the owner
 
 - **Play Console:** done 2026-12-01: v0.0.1 (build 2) is on Internal testing and `avalanche_remove_ads` is active. Add each test Google account under License testing and as an internal tester.
-- **App Store Connect:** create `avalanche_remove_ads` ($9.99, non-consumable) and a sandbox account.
-- **Shard packs:** create the five consumables in Play Console and App Store Connect: `avalanche_shards_500` ($4.99), `avalanche_shards_1500` ($14.99), `avalanche_shards_2500` ($24.99), `avalanche_shards_5000` ($49.99), `avalanche_shards_10000` ($99.99). **Google Play: created 2026-12-02**, so `CONFIG.store.packsOn` is on (owner, 2026-12-01: on once the products exist). App Store Connect: still to create before an iOS release. The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
+- **App Store Connect:** done 2026-12-02 in the Rearden Metals account:
+  - App ID `com.zerochill.avalancherun` registered (In-App Purchase on).
+  - Listing "Avalanche Run by Zero Chill" created: Apple ID **6841979680**, SKU `avalanche-run-ios`, Free, all 175 countries.
+  - All six products created with price, all countries, and an English name and description; status "Prepare for Submission". Family Sharing is off, because ownership follows the zerochill.com account.
+    - Remove Ads, $9.99 (Apple ID 6841980769).
+    - Packs: 500 / 1,500 / 2,500 / 5,000 / 10,000 Shards at $4.99 / $14.99 / $24.99 / $49.99 / $99.99, described as "N Shards for your Zero Chill account."
+  - A Sandbox tester is still to make.
+  - Each product needs a review screenshot when the first one is submitted with an app version.
+  - Dashboard quirks:
+    - A product's availability saves only through the page's own **Save** button, and only once the app itself has a price and availability.
+    - A product's name and description save reliably only after the page is reloaded following the price step.
+- **Shard packs:** create the five consumables in Play Console and App Store Connect: `avalanche_shards_500` ($4.99), `avalanche_shards_1500` ($14.99), `avalanche_shards_2500` ($24.99), `avalanche_shards_5000` ($49.99), `avalanche_shards_10000` ($99.99). **Google Play: created 2026-12-02**, so `CONFIG.store.packsOn` is on (owner, 2026-12-01: on once the products exist). App Store Connect: created 2026-12-02 (above). The first in-app purchase is submitted with the next app version, with a screenshot of the in-game purchase screen.
 
 ## First real purchase (2026-12-02)
 
