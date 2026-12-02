@@ -3,6 +3,12 @@
 Checked 2026-11-26 against Capacitor 8, LevelPlay 9.8.0 and Bramble Bay's own audit (`farming-island/Docs/StoreReadiness.md`, 2026-10-28), whose privacy setup this copies (DECISIONS 92).
 ✅ done · ⚠️ needs a decision, the Mac, or someone outside the code · ❌ blocker, still to build.
 
+## Order of work (owner, 2026-12-02)
+
+1. **iOS ads:** a real ad on an iPhone registered as a LevelPlay/Unity test device: banner, interstitial pacing, rewarded video credited (`docs/ads.md`, "iOS (slice 4)"; PR #59 has the Mac fixes).
+2. **iOS in-app purchases:** the six App Store Connect products and a Sandbox tester, then buy, Restore and refund on iOS as done on Android (`docs/purchases.md`).
+3. **Everything else for production:** the Production purchase route (CLAUDE.md, "Before releasing the phone apps"), the privacy policy and Data safety wording, the store listings, and the ❌/⚠️ rows below.
+
 ## Both stores
 
 | | Item | Why | Where it stands |
