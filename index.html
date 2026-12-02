@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c1c35">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Avalanche Run</title>
@@ -26,7 +26,7 @@
       <div class="sub"><span class="flk">❄ <b id="hudFlakes">0</b></span><span class="kmh"><b id="hudSpeed">0</b> <span data-i18n="hud.kmh"></span></span></div>
     </div>
     <button id="practiceSkip" class="chip hidden" data-ui><b id="practiceCount"></b> · <span data-i18n="ft.skip"></span></button>
-    <button id="pauseBtn" class="icon-btn" data-ui aria-label="Pause"><i></i><i></i></button>
+    <button id="pauseBtn" class="icon-btn" data-ui aria-label="Pause" data-label="ui.pause"><i></i><i></i></button>
     <div id="raceHud" class="race-hud hidden">
       <div class="rh-card"><b id="rhPlace">#1</b><div class="rh-side"><span id="rhLeft"></span><span id="rhGap"></span></div></div>
       <div class="rh-strip" id="rhStrip"><i class="me"></i></div>
@@ -45,7 +45,7 @@
   <!-- Spectating after going out of a race (DECISIONS 67). -->
   <div id="spec" class="hidden" data-ui>
     <div class="spec-top"><span class="lbl" data-i18n="spec.watching"></span><button id="specLeave" class="btn small" data-ui data-i18n="spec.leave"></button></div>
-    <div class="spec-bar"><button id="specPrev" class="icon-btn" data-ui aria-label="Previous rider">◀</button><div class="spec-who"><b id="specName"></b><span id="specLine"></span></div><button id="specNext" class="icon-btn" data-ui aria-label="Next rider">▶</button></div>
+    <div class="spec-bar"><button id="specPrev" class="icon-btn" data-ui aria-label="Previous rider" data-label="spec.previous">◀</button><div class="spec-who"><b id="specName"></b><span id="specLine"></span></div><button id="specNext" class="icon-btn" data-ui aria-label="Next rider" data-label="spec.next">▶</button></div>
     <div id="specChat"></div>
   </div>
 
@@ -111,31 +111,31 @@
         <button id="playBtn" class="btn primary big" data-ui data-i18n="title.play"></button>
       </div>
       <div id="tRace" class="pc pc-race hidden" data-ui>
-        <div class="pc-head"><b id="rcTitle"></b><span class="rc-live" id="rcLive"></span></div>
+        <button id="raceDetails" class="pc-head" data-ui data-label="race.title"><b id="rcTitle"></b><span class="rc-live" id="rcLive"></span></button>
         <div class="pc-mid"><span id="rcLbl"></span><b class="rc-clock" id="rcClock"></b><span class="rc-stats"><b id="rcPot"></b><b id="rcRiders"></b></span></div>
         <button id="rcGo" class="btn primary big rc-go" data-ui></button>
       </div>
     </div>
     <div class="nav">
-      <button data-ui data-panel="missions"><i>🎯</i><span data-i18n="nav.missions"></span><em id="navDot"></em><b class="nav-bar hidden" id="navReward"><i></i></b></button>
-      <button data-ui data-panel="shop"><i>🏂</i><span data-i18n="nav.riders"></span></button>
-      <button data-ui data-panel="ranks"><i>🏆</i><span data-i18n="nav.ranks"></span></button>
-      <button data-ui data-panel="settings"><i>⚙️</i><span data-i18n="nav.settings"></span></button>
-      <button data-ui data-panel="how"><i>❔</i><span data-i18n="nav.how"></span></button>
+      <button data-ui data-panel="missions"><i aria-hidden="true">🎯</i><span data-i18n="nav.missions"></span><em id="navDot"></em><b class="nav-bar hidden" id="navReward"><i></i></b></button>
+      <button data-ui data-panel="shop"><i aria-hidden="true">🏂</i><span data-i18n="nav.riders"></span></button>
+      <button data-ui data-panel="ranks"><i aria-hidden="true">🏆</i><span data-i18n="nav.ranks"></span></button>
+      <button data-ui data-panel="settings"><i aria-hidden="true">⚙️</i><span data-i18n="nav.settings"></span></button>
+      <button data-ui data-panel="how"><i aria-hidden="true">❔</i><span data-i18n="nav.how"></span></button>
     </div>
     <button id="titleCta" class="btn cta hidden" data-ui></button>
   </div>
 
-  <div id="panel" class="overlay hidden" data-ui>
+  <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" class="overlay hidden" data-ui>
     <div class="card">
-      <div class="card-head"><h2 id="panelTitle"></h2><button id="panelClose" class="icon-btn x" data-ui aria-label="Close">✕</button></div>
+      <div class="card-head"><h2 id="panelTitle" tabindex="-1"></h2><button id="panelClose" class="icon-btn x" data-ui aria-label="Close" data-label="ui.close">✕</button></div>
       <div id="panelBody" class="card-body"></div>
     </div>
   </div>
 
-  <div id="pause" class="overlay hidden" data-ui>
+  <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" class="overlay hidden" data-ui>
     <div class="card small">
-      <h2 data-i18n="ui.paused"></h2>
+      <h2 id="pauseTitle" data-i18n="ui.paused"></h2>
       <button id="resumeBtn" class="btn primary" data-ui data-i18n="ui.resume"></button>
       <button id="restartBtn" class="btn" data-ui data-i18n="ui.restart"></button>
       <button id="pauseSettingsBtn" class="btn" data-ui data-i18n="nav.settings"></button>
@@ -143,9 +143,9 @@
     </div>
   </div>
 
-  <div id="end" class="overlay hidden" data-ui>
+  <div id="end" role="dialog" aria-modal="true" aria-labelledby="endTitle" class="overlay hidden" data-ui>
     <div class="card end-card">
-      <div class="end-head"><h2 id="endTitle"></h2></div>
+      <div class="end-head"><h2 id="endTitle" tabindex="-1"></h2></div>
       <p id="endCause"></p>
       <div class="end-score"><b id="endScore">0</b><span data-i18n="end.points"></span><small id="endMetres"></small></div>
       <div id="endBest" class="newbest hidden" data-i18n="end.newBest"></div>
@@ -163,7 +163,6 @@
       <button id="endDouble" class="btn ad-btn hidden" data-ui></button>
       <div class="end-btns">
         <button id="againBtn" class="btn primary" data-ui data-i18n="ui.again"></button>
-        <button id="endPractice" class="btn" data-ui data-i18n="ft.replay"></button>
         <button id="backBtn" class="btn" data-ui data-i18n="ui.back"></button>
       </div>
       <button id="endCta" class="btn cta hidden" data-ui></button>
@@ -173,10 +172,10 @@
 
   <div id="zone"><div class="zband"></div><div class="zband2"></div><div class="zdots"></div><div class="zname" id="zoneName"></div><div class="zsub" id="zoneSub"></div></div>
   <div id="wipe"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <div id="toasts"></div>
-  <div id="ask" class="hidden" data-ui><div class="ask-card"><h2 id="askTitle"></h2><p id="askText"></p><div class="ask-btns"><button class="btn" id="askNo"></button><button class="btn primary" id="askYes"></button></div></div></div>
-  <div id="busy" class="hidden" data-ui><div class="busy-card"><i class="spin"></i><span id="busyText"></span></div></div>
-  <div id="loader"><div class="spin"></div><span data-i18n="ui.loading">LOADING…</span></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText" class="hidden" data-ui><div class="ask-card"><h2 id="askTitle"></h2><p id="askText"></p><div class="ask-btns"><button class="btn" id="askNo"></button><button class="btn primary" id="askYes"></button></div></div></div>
+  <div id="busy" role="status" tabindex="-1" class="hidden" data-ui><div class="busy-card"><i class="spin"></i><span id="busyText"></span></div></div>
+  <div id="loader" role="status"><div class="spin"></div><span data-i18n="ui.loading">LOADING…</span></div>
 </div>
 <!--BUILD:SCRIPT-->
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>

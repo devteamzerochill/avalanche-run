@@ -270,10 +270,12 @@ class Game {
       } else if (this.state !== 'paused') this.audio.resume();
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.closest?.('button, input, select, summary')) return;
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target.closest?.('input, select, textarea, [contenteditable="true"]') && e.key !== 'Escape') return;
+      if (e.key === 'Enter' && (this.ui.panelName || this.ui.answer || e.target.closest?.('button, a, summary'))) return;
       if (e.key === 'Enter' && this.state === 'title' && !this.ui.panelName) this.play();
       else if (e.key === 'Enter' && this.state === 'end' && this.endT > 0.9 && !this.raceMode) this.play(true);
-      else if (e.key === 'Escape' || e.key === 'p') {
+      else if (e.key === 'Escape' || (e.key === 'p' && !this.ui.panelName)) {
         if (this.ui.panelName) this.ui.closePanel();
         else if (this.state === 'play') this.pause();
         else if (this.state === 'paused') this.resume();
@@ -1261,7 +1263,7 @@ class Game {
   // back. On the title a second press within 2 s leaves the app. Returns false
   // only then, so the shell exits; true means the game handled it.
   back() {
-    if (this.ui.busyKey) return true; // a server call is under way
+    if (this.ui.busyKey || this.ui.answer) return true; // a server call is under way
     // The sign-in gate can't be closed, so Back there works like on the title: press twice to leave.
     if (this.ui.panelName && !(this.ui.panelName === 'account' && this.ui.signInGate())) return this.ui.closePanel(), true;
     if (this.state === 'play') return this.pause(), true;

@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Avalanche Run · menu regression checks</title>
+<!-- Run npm run build and npm run serve, then open /tests/ui.html. Test mode uses an in-memory save. -->
+<pre id="result">Checking the game menus…</pre>
+<iframe title="Test game" width="320" height="480" src="../dist/web/index.html?test"></iframe>
+<script type="module">
+const frame = document.querySelector('iframe');
+const result = document.querySelector('#result');
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
+async function run() {
+  const w = frame.contentWindow;
+  const game = w.__GAME.game;
+  const doc = w.document;
+  const byId = id => doc.getElementById(id);
+  const ui = game.ui;
+  game.audio.setMuted(true);
+  ui.closePanel();
+  ui.showPause(true);
+  const opener = byId('pauseSettingsBtn');
+  opener.focus();
+  opener.click();
+  check(byId('pause').inert && byId('title').inert, 'Background menus must be inert');
+  const last = doc.querySelector('[data-sel="quality"]');
+  last.focus();
+  last.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  check(doc.activeElement === byId('panelClose'), 'Tab must stay in Settings');
+  const slider = doc.querySelector('[data-range="music"]');
+  slider.value = '0.35';
+  slider.dispatchEvent(new w.Event('input'));
+  check(slider.getAttribute('aria-valuetext') === '35%' && game.profile.settings.music === 0.35, 'Volume and its label must agree');
+  ui.closePanel();
+  check(doc.activeElement === opener, 'Closing Settings must return focus to Pause');
+  ui.showPause(false);
+
+  ui.openPanel('shop');
+  doc.querySelector('.tour-skip').click();
+  const item = doc.querySelector('button[data-pick]:not(.sel)');
+  item.focus();
+  item.click();
+  check(doc.activeElement.dataset.pick === item.dataset.pick && doc.activeElement.getAttribute('aria-pressed') === 'true', 'Preview must retain focus on the selected item');
+  const body = byId('panelBody');
+  check(body.scrollHeight <= body.clientHeight || w.getComputedStyle(body).overflowY === 'auto', 'Short screens must be able to reach all shop items');
+  ui.closePanel();
+
+  for (const [width, height] of [[320, 480], [390, 844], [568, 320]]) {
+    frame.width = width;
+    frame.height = height;
+    for (const lang of ['en', 'es', 'zh']) {
+      game.setSetting('lang', lang);
+      ui.showEnd({ summary: game.sim.summary(), profile: game.profile, result: { completed: [], missionFlakes: 0 } });
+      await new Promise(resolve => w.requestAnimationFrame(() => w.requestAnimationFrame(resolve)));
+      const again = byId('againBtn');
+      const actions = again.parentElement;
+      check(actions.children.length === 2 && actions.lastElementChild === byId('backBtn'), 'Wipeout must offer Ride Again and Back');
+      again.scrollIntoView({ block: 'center' });
+      const label = doc.createRange();
+      label.selectNodeContents(again);
+      const text = label.getBoundingClientRect();
+      const button = again.getBoundingClientRect();
+      const card = again.closest('.end-card').getBoundingClientRect();
+      check(text.width > 0 && text.left >= button.left && text.right <= button.right &&
+        text.top >= button.top && text.bottom <= button.bottom &&
+        button.left >= card.left && button.right <= card.right && button.top >= card.top && button.bottom <= card.bottom,
+        'Ride Again must be fully readable and reachable at ' + width + '×' + height + ' in ' + lang);
+      ui.hideEnd();
+    }
+  }
+  game.setSetting('lang', 'en');
+  ui.openPanel('how');
+  check(byId('practiceGo')?.offsetWidth > 0, 'Learn must still offer Replay Practice');
+  ui.closePanel();
+
+  ui.hooks.host = () => ({ active: true, live: { session: null } });
+  ui.openPanel('account');
+  const password = byId('acctPass');
+  password.focus();
+  password.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+  check(ui.panelName === 'account' && doc.activeElement === password, 'Typing P in a password must keep sign-in open');
+  result.textContent = 'Passed menu regression checks';
+}
+const start = () => run().catch(error => { result.textContent = 'Failed: ' + error.message; });
+if (frame.contentWindow.__GAME) start();
+else frame.addEventListener('load', start, { once: true });
+</script>

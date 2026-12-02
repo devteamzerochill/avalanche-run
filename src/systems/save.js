@@ -30,7 +30,7 @@ export function defaultProfile() {
       music: 0.6, // 0..1 of the configured music volume
       sfx: 0.8,
       haptics: true,
-      reducedMotion: false,
+      reducedMotion: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
       shake: 1,
       colorblind: false,
       tapSteer: false,

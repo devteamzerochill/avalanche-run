@@ -127,9 +127,9 @@ export class Input {
 
   keyDown(e) {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (e.repeat) return;
+    if (e.repeat || !this.active() || e.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+    if ((k === ' ' || k === 'Enter') && e.target.closest?.('button, a, summary')) return;
     this.keys[k] = true;
-    if (!this.active()) return;
     this.keyboard = true;
     this.onFirst();
     if (k === ' ' || k === 'ArrowUp' || k === 'w') {
