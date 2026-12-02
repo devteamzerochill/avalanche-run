@@ -35,6 +35,8 @@ public class AdsPlugin: CAPPlugin, CAPBridgedPlugin {
     private var bannerLoaded = false
     private var showing: CAPPluginCall? // the interstitial or rewarded call waiting for its ad to close
     private var earned = false
+    private var interstitialPlacement: String? // nil: the ad unit's default placement
+    private var rewardedPlacement: String?
     // LevelPlay holds delegates weakly, and the interstitial and rewarded
     // protocols share method names, so each ad gets its own small listener.
     private var listeners: [AnyObject] = []
@@ -51,6 +53,8 @@ public class AdsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let interstitialId = call.getString("interstitial")
         let rewardedId = call.getString("rewarded")
+        interstitialPlacement = call.getString("interstitialPlacement")
+        rewardedPlacement = call.getString("rewardedPlacement")
         let bannerId = call.getString("banner")
         // The game asks Apple's tracking prompt itself, after its own explainer
         // and before calling start (DECISIONS 92), so the SDK starts knowing the answer.
@@ -118,15 +122,15 @@ public class AdsPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { call.resolve(self.status()) }
     }
 
-    // Resolves when the ad has closed: { shown }.
+    // Resolves when the ad has closed: { shown }. Capped by the dashboard: not shown.
     @objc func showInterstitial(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard self.showing == nil, let ad = self.interstitial, ad.isAdReady(), let vc = self.bridge?.viewController else {
+            guard self.showing == nil, let ad = self.interstitial, ad.isAdReady(), !self.capped(self.interstitialPlacement, rewarded: false), let vc = self.bridge?.viewController else {
                 call.resolve(Self.result(false, false))
                 return
             }
             self.showing = call
-            ad.showAd(viewController: vc, placementName: nil)
+            ad.showAd(viewController: vc, placementName: self.interstitialPlacement)
         }
     }
 
@@ -136,14 +140,14 @@ public class AdsPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func showRewarded(_ call: CAPPluginCall) {
         let userId = call.getString("userId")
         DispatchQueue.main.async {
-            guard self.showing == nil, let ad = self.rewarded, ad.isAdReady(), let vc = self.bridge?.viewController else {
+            guard self.showing == nil, let ad = self.rewarded, ad.isAdReady(), !self.capped(self.rewardedPlacement, rewarded: true), let vc = self.bridge?.viewController else {
                 call.resolve(Self.result(false, false))
                 return
             }
             if let userId = userId { LevelPlay.setDynamicUserId(userId) }
             self.showing = call
             self.earned = false
-            ad.showAd(viewController: vc, placementName: nil)
+            ad.showAd(viewController: vc, placementName: self.rewardedPlacement)
         }
     }
 
@@ -238,9 +242,17 @@ public class AdsPlugin: CAPPlugin, CAPBridgedPlugin {
         return [
             "ready": ready,
             "interstitial": interstitial?.isAdReady() ?? false,
-            "rewarded": rewarded?.isAdReady() ?? false,
+            // A capped reward video counts as not ready, so the game hides its button.
+            "rewarded": (rewarded?.isAdReady() ?? false) && !capped(rewardedPlacement, rewarded: true),
             "banner": bannerLoaded,
         ]
+    }
+
+    // The placements' capping and pacing from the LevelPlay dashboard (DECISIONS 98),
+    // enforced by the SDK on top of the game's own pacing rules.
+    private func capped(_ placement: String?, rewarded: Bool) -> Bool {
+        guard let placement = placement else { return false }
+        return rewarded ? LPMRewardedAd.isPlacementCapped(placement) : LPMInterstitialAd.isPlacementCapped(placement)
     }
 
     private static func result(_ shown: Bool, _ rewarded: Bool) -> [String: Any] {

@@ -61,7 +61,7 @@ export class Ads {
       console.warn('privacy questions failed:', e && e.message);
     }
     this.p
-      .start(Object.assign({}, this.keys, adPrivacy()))
+      .start(Object.assign({ interstitialPlacement: CONFIG.ads.placements.interstitial, rewardedPlacement: CONFIG.ads.placements.rewarded }, this.keys, adPrivacy()))
       .then(() => (this.on = true))
       .catch((e) => console.warn('ads off:', e && e.message));
   }
@@ -93,7 +93,8 @@ export class Ads {
     return this.on && this.noAds === false && s.runsToday > a.freeRunsPerDay && s.sinceAd >= a.everyRuns && Date.now() - s.lastAd >= a.gapSeconds * 1000;
   }
 
-  // Resolves once the ad has closed (or straight away if none was ready).
+  // Resolves once the ad has closed (or straight away if none was ready, or the
+  // dashboard's capping or pacing on the placement says not now).
   async showInterstitial() {
     if (!this.on) return false;
     const r = await this.p.showInterstitial().catch(() => ({}));

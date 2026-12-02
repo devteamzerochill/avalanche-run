@@ -37,6 +37,16 @@ Players choose to watch, and get **double the run's snowflakes**: a button on th
 - Never in the player's first 2 runs of the day.
 - Never right after the player watched a rewarded video.
 
+## Capping and pacing from the LevelPlay dashboard (DECISIONS 98)
+
+The rules above live in the game (`CONFIG.ads`) and need an app update to change. On top of them, the owner can cap and pace ads from the LevelPlay dashboard with no update:
+
+- The apps show each ad on a named placement from `CONFIG.ads.placements`: **`Run_End`** for the interstitial and **`Double_Snowflakes`** for the reward video.
+- Create a placement with exactly that name on the matching ad unit, in both the Android and the iOS app, then set its capping (at most N ads per hour or day) and pacing (at least N seconds between ads).
+- Before showing an ad, the app asks LevelPlay whether the placement is capped. If it is, the interstitial is skipped, and the double-snowflakes button stays hidden.
+- The dashboard can only tighten the game's rules, never loosen them. It counts time and impressions, so the run-based rules ("every 3rd run", "not in the first 2 runs of the day") stay in the game.
+- **Create both placements before release.** LevelPlay's docs don't say what showing an ad on a name the dashboard doesn't have does. `isPlacementCapped` returns false for an unknown name, so the app still calls show; whether an ad then plays is unverified. With no capping or pacing set, the placements change nothing.
+
 ## Banner
 
 - **Bottom of the menus only:** the title screen and results. The menu layout moves up to make room.
@@ -53,7 +63,7 @@ Players choose to watch, and get **double the run's snowflakes**: a button on th
 - Load failures are logged to logcat under the tag `AvalancheAds` (for example 509, "Mediation No fill").
 - **The game side is `src/systems/ads.js`.** It does nothing outside the apps. It holds the pacing rules, kept in their own localStorage key so restarting the app doesn't reset them.
 - **The banner's height goes to the CSS variable `--ad`.** The title screen and the results card pad by it.
-- **Keys:** `CONFIG.ads` holds the owner's own LevelPlay app keys and ad unit ids (created 2026-11-26), for Android and iOS. The apps are "Not live yet", with COPPA "Not directed" (DECISIONS 87). The ad units use the dashboard defaults with no capping or pacing, because the game paces itself. The rewarded units' reward ("Snowflakes", 1) is a placeholder, because the server decides the amount.
+- **Keys:** `CONFIG.ads` holds the owner's own LevelPlay app keys and ad unit ids (created 2026-11-26), for Android and iOS. The apps are "Not live yet", with COPPA "Not directed" (DECISIONS 87). The game paces itself; the dashboard can add capping and pacing on top (see "Capping and pacing from the LevelPlay dashboard"). The rewarded units' reward ("Snowflakes", 1) is a placeholder, because the server decides the amount.
 - **Networks:** Unity Ads is the main demand. ironSource Ads stopped serving its own ads on 2026-04-30, leaving only its exchange, so with ironSource alone every format got 509 "No fill". Unity Ads was set up on 2026-11-26 as a bidder on both LevelPlay apps. The Unity projects are `avalanche-run-android` (Game ID `800453933`) and `avalanche-run-ios` (Game ID `800453938`), both "not directed to children", with placements `BP_Rewarded_<platform>`, `BP_Interstitial_<platform>` and `BP_Banner_<platform>`. The app already ships the Unity Ads adapter.
 
 ## iOS (slice 4)
@@ -112,7 +122,8 @@ The amount is always ours. LevelPlay's `rewards` value follows ad revenue and is
 - **In the owner's LevelPlay dashboard:**
   - COPPA: "Not directed" (done, DECISIONS 87);
   - block gambling ads (the owner is handling it);
-  - ad content rating: left at the default, no cap (owner, 2026-11-26).
+  - ad content rating: left at the default, no cap (owner, 2026-11-26);
+  - create the placements `Run_End` (interstitial) and `Double_Snowflakes` (rewarded) on both apps (DECISIONS 98), then check on a phone that both ads still show.
 - **Signed release builds:** copy the owner's `mobile/android/keystore.properties` and keystore to the build PC; without them the release APK and AAB come out unsigned.
 - **Set up the server-to-server rewarded callback:**
   - URL: `https://zerochill.com/api/public/levelplay-reward?userId=[USER_ID]&rewards=[REWARDS]&eventId=[EVENT_ID]` (done on both apps, 2026-11-26; the route is published);

@@ -37,8 +37,10 @@ import com.unity3d.mediation.rewarded.LevelPlayRewardedAd;
 import com.unity3d.mediation.rewarded.LevelPlayRewardedAdListener;
 
 // The game's only door to Unity LevelPlay (DECISIONS 85). Kept thin on purpose:
-// pacing, placement and rewards are decided in the game (src/systems/ads.js) and
-// on the server; this file only initialises the SDK and shows what it is told to.
+// pacing and rewards are decided in the game (src/systems/ads.js) and on the
+// server; this file only initialises the SDK and shows what it is told to. The
+// one exception is the placements' capping and pacing from the LevelPlay
+// dashboard (DECISIONS 98), which the SDK enforces here on top of the game's rules.
 @CapacitorPlugin(name = "Ads")
 public class AdsPlugin extends Plugin {
     private static final String TAG = "AvalancheAds";
@@ -52,6 +54,8 @@ public class AdsPlugin extends Plugin {
     private boolean bannerLoaded;
     private PluginCall showing; // the interstitial or rewarded call waiting for its ad to close
     private boolean earned;
+    private String interstitialPlacement; // null: the ad unit's default placement
+    private String rewardedPlacement;
 
     // "start", not "init", to match iOS, where Objective-C treats init… methods as constructors.
     @PluginMethod
@@ -66,6 +70,8 @@ public class AdsPlugin extends Plugin {
             return;
         }
         applyPrivacy(call);
+        interstitialPlacement = call.getString("interstitialPlacement");
+        rewardedPlacement = call.getString("rewardedPlacement");
         final String bannerId = call.getString("banner");
         final String interstitialId = call.getString("interstitial");
         final String rewardedId = call.getString("rewarded");
@@ -111,17 +117,17 @@ public class AdsPlugin extends Plugin {
         call.resolve(status());
     }
 
-    // Resolves when the ad has closed: { shown }.
+    // Resolves when the ad has closed: { shown }. Capped by the dashboard: not shown.
     @PluginMethod
     public void showInterstitial(PluginCall call) {
         main.post(() -> {
             Activity a = getActivity();
-            if (showing != null || interstitial == null || a == null || !interstitial.isAdReady()) {
+            if (showing != null || interstitial == null || a == null || !interstitial.isAdReady() || capped(interstitialPlacement, false)) {
                 call.resolve(result(false, false));
                 return;
             }
             showing = call;
-            interstitial.showAd(a);
+            interstitial.showAd(a, interstitialPlacement);
         });
     }
 
@@ -133,14 +139,14 @@ public class AdsPlugin extends Plugin {
         final String userId = call.getString("userId");
         main.post(() -> {
             Activity a = getActivity();
-            if (showing != null || rewarded == null || a == null || !rewarded.isAdReady()) {
+            if (showing != null || rewarded == null || a == null || !rewarded.isAdReady() || capped(rewardedPlacement, true)) {
                 call.resolve(result(false, false));
                 return;
             }
             if (userId != null) LevelPlay.setDynamicUserId(userId);
             showing = call;
             earned = false;
-            rewarded.showAd(a);
+            rewarded.showAd(a, rewardedPlacement);
         });
     }
 
@@ -255,9 +261,15 @@ public class AdsPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("ready", ready);
         o.put("interstitial", interstitial != null && interstitial.isAdReady());
-        o.put("rewarded", rewarded != null && rewarded.isAdReady());
+        // A capped reward video counts as not ready, so the game hides its button.
+        o.put("rewarded", rewarded != null && rewarded.isAdReady() && !capped(rewardedPlacement, true));
         o.put("banner", bannerLoaded);
         return o;
+    }
+
+    private static boolean capped(String placement, boolean isRewarded) {
+        if (placement == null) return false;
+        return isRewarded ? LevelPlayRewardedAd.isPlacementCapped(placement) : LevelPlayInterstitialAd.isPlacementCapped(placement);
     }
 
     private static JSObject result(boolean shown, boolean rewarded) {
