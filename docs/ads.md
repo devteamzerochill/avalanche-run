@@ -79,6 +79,7 @@ Written on 2026-11-26 without a Mac; **first compiled and run on the Mac on 2026
   - **LevelPlay's Test Suite** shows Unity Ads SDK 4.22.0, adapter 5.14.0 and SKAdNetwork found, but a Test-mode load still returns 509.
   - **Asking the Unity Ads SDK directly in test mode, without LevelPlay**, returned "NO FILL" for Avalanche Run's iOS game, and also for Last Run Legends' iOS game (`800435813`), which does serve ads. So the cause is this phone or its network, not our code or the Unity/LevelPlay setup.
   - **Next:** retry on Wi-Fi with any VPN, DNS or ad-blocking profile off, or on another iPhone.
+- **Later the same day, ads filled on the same iPhone** (during the purchase tests, network not noted; LevelPlay test device and "UnityAds Bidding" test ads on, tracking `authorized`): Unity loaded the banner, the interstitial and the rewarded ad, and the banner showed (50 pt). An interstitial and a rewarded video haven't been watched yet, so the "+N ❄ added" credit is unchecked.
   - Android's 15 Unity impressions earned $0.01, so they were real ads; an unreleased iOS app may get no real bids until it is on TestFlight or the App Store.
 
 - **Native plugin:** `mobile/ios/App/App/AdsPlugin.swift`, the same five methods as Android (`start`, `isReady`, `showInterstitial`, `showRewarded`, `setBanner`) and the same events (`loaded`, `banner`), so `src/systems/ads.js` runs unchanged. The method is `start`, not `init`, on both platforms: Objective-C treats any `init…` method as a constructor.
