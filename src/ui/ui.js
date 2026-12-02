@@ -1276,7 +1276,13 @@ export class UI {
         const summary = result?.summary;
         const recap = summary ? `<p class="practice-score"><b>${summary.score} ${esc(t('unit.pts'))}</b> · ${esc(t('end.ridden', { n: summary.distance }))}</p>` +
           (summary.cause && summary.cause !== 'timeout' ? `<p class="note">${esc(rideCause(summary))}</p>` : '') : '';
-        body.innerHTML = recap + note('ft.intro') + `<ul class="practice-skills">${checklist}</ul>` +
+        let objective = '';
+        if (result) {
+          const art = window.__ASSETS__?.practiceObjective;
+          const src = art ? 'data:image/webp;base64,' + art : 'assets/outrun-the-avalanche.webp';
+          objective = `<figure class="practice-objective"><img src="${esc(src)}" width="960" height="320" alt=""><figcaption>${esc(t('ft.objective'))}</figcaption></figure>`;
+        }
+        body.innerHTML = objective + recap + note('ft.intro') + `<ul class="practice-skills">${checklist}</ul>` +
           action('practiceGo', result ? 'ft.replay' : 'ft.practice', !result) + action('practiceSolo', result ? 'title.solo' : 'ft.skip', !!result);
         press($('practiceSolo'), () => this.hooks.chooseRide(false));
       }

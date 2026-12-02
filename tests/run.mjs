@@ -73,6 +73,8 @@ test('practice: stay safe, retry each lesson, and celebrate on a clear runout', 
   eq(course.entities.length, 0);
   rideUntil(() => course.skill === 'jump', () => ({ tx: 2 }));
   const firstLog = course.target;
+  rideUntil(() => course.jumpCue(sim), () => ({ tx: firstLog.x }));
+  near((firstLog.d - sim.dist) / sim.v, 0.5, dt, 'jump cue starts half a second before the log');
   rideUntil(() => course.target !== firstLog, () => ({ tx: firstLog.x }));
   ok(firstLog.hit && sim.dist > firstLog.d1, 'ride through the missed log');
   const secondLog = course.target;
@@ -80,7 +82,7 @@ test('practice: stay safe, retry each lesson, and celebrate on a clear runout', 
   eq(course.skill, 'jump');
   eq(sim.stats.cleanJumps, 0);
   rideUntil(() => course.skill === 'grab', () => ({
-    tx: course.target.x, jump: !sim.air && course.jumpTime(sim) <= 0.4,
+    tx: course.target.x, jump: !sim.air && course.jumpCue(sim),
   }));
   eq(sim.stats.cleanJumps, 1);
   const firstRamp = course.target;
@@ -103,7 +105,7 @@ test('practice: dash ends with three seconds of clear snow', () => {
   for (let i = 0; i < 60 / dt && !course.finishAt; i++) {
     sim.step({
       tx: course.target?.x ?? 2,
-      jump: course.skill === 'jump' && !sim.air && course.jumpTime(sim) <= 0.4,
+      jump: course.skill === 'jump' && !sim.air && course.jumpCue(sim),
       grab: sim.airKind === 'ramp' && sim.timeToLand() > 0.2,
     });
     sim.events.length = 0;

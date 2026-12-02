@@ -102,6 +102,8 @@ fs.mkdirSync(path.join(dist, 'web/assets/audio'), { recursive: true });
 fs.writeFileSync(path.join(dist, 'web/game.js'), bundle);
 const gameTag = `<script src="game.js?v=${zlib.crc32 ? zlib.crc32(bundle).toString(36) : bundle.length.toString(36)}"></script>`;
 fs.writeFileSync(path.join(dist, 'web/index.html'), page(`<style>${css}</style>`, gameTag));
+const objectiveArt = 'assets/outrun-the-avalanche.webp';
+fs.copyFileSync(path.join(root, objectiveArt), path.join(dist, 'web', objectiveArt));
 const audioDir = path.join(root, 'assets/audio');
 const audio = fs.readdirSync(audioDir).filter((f) => f.endsWith('.mp3'));
 for (const f of audio) fs.copyFileSync(path.join(audioDir, f), path.join(dist, 'web/assets/audio', f));
@@ -120,7 +122,7 @@ fs.writeFileSync(path.join(dist, 'app/index.html'), page(`<style>${css}</style>`
 ` + gameTag));
 
 // --- single-file playable ---
-const assets = {};
+const assets = { practiceObjective: fs.readFileSync(path.join(root, objectiveArt)).toString('base64') };
 for (const f of audio) assets[f.replace('.mp3', '')] = fs.readFileSync(path.join(audioDir, f)).toString('base64');
 const adConfig =
   '<script>window.__AD_BUILD=true;window.__NETWORK="universal";window.__STORE=window.__STORE||{"ios":"","android":""};' +
@@ -170,7 +172,7 @@ console.log(`  three.js             ${kb(bundle.length - own)}`);
 console.log(`  audio (8 mp3)        ${kb(audioBytes)}`);
 console.log(`web build   dist/web/`);
 console.log(`  index.html + game.js ${kb(webFiles.reduce((n, f) => n + size(f), 0))}   gzip ${kb(webFiles.reduce((n, f) => n + gz(fs.readFileSync(f)), 0))}`);
-console.log(`  total with audio     ${kb(webFiles.reduce((n, f) => n + size(f), 0) + audioBytes)}`);
+console.log(`  total with audio/art ${kb(webFiles.reduce((n, f) => n + size(f), 0) + audioBytes + size(path.join(root, objectiveArt)))}`);
 console.log(`app build   dist/app/ (web build for the phone apps)`);
 console.log(`playable    dist/avalanche-run-playable.html`);
 console.log(`  single file          ${kb(size(singlePath))}   gzip ${kb(gz(fs.readFileSync(singlePath)))}`);

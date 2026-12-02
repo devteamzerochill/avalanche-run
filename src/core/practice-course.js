@@ -35,9 +35,11 @@ export class PracticeCourse extends Course {
     this.target = this.box(kind, clamp(x, -edge, edge), d, width, spec.halfDepth, spec.height || 0, false, kind === 'log');
   }
 
-  // A normal hop lasts 0.72 s. Aim the apex at the centre of the log.
-  jumpTime(sim) {
-    return (this.target.d - sim.dist) / sim.v;
+  jumpCue(sim) {
+    const log = this.target;
+    const ahead = log.d - sim.dist;
+    // Leave time to react while an immediate 0.72 s hop can still clear the far edge.
+    return !log.hit && Math.abs(sim.x - log.x) < log.hw && ahead > 0 && ahead <= sim.v * 0.50;
   }
 
   update(sim, eventStart) {

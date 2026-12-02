@@ -1569,8 +1569,7 @@ class Game {
         hint = steerHint;
         gesture = keyboard ? 'none' : 'drag';
       } else if (course.skill === 'jump' && !sim.air) {
-        const aligned = Math.abs(sim.x - course.target.x) < course.target.hw;
-        const ready = aligned && !course.target.hit && course.jumpTime(sim) <= 0.4 && sim.dist < course.target.d;
+        const ready = course.jumpCue(sim);
         hint = t(ready ? (keyboard ? 'ft.keysJump' : 'hint.jump') : 'ft.approach');
         if (ready) this.lesson = 1;
       } else if (course.skill === 'grab') {

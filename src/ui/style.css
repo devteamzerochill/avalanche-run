@@ -959,3 +959,6 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 .guide-topic{padding:8px 12px;background:rgba(255,255,255,.08);border-radius:10px}
 .guide-topic summary{cursor:pointer;font-weight:800}
 .guide-topic p,.practice-score{margin:6px 0}
+.practice-objective{flex:none;margin:0;overflow:hidden;border-radius:12px;background:#152941}
+.practice-objective img{display:block;width:100%;height:auto}
+.practice-objective figcaption{padding:8px 12px;color:white;font-weight:750;line-height:1.25}
