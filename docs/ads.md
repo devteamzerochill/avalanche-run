@@ -66,7 +66,20 @@ Written on 2026-11-26 without a Mac; **first compiled and run on the Mac on 2026
   - **The Ads plugin was never registered:** `SceneDelegate` created a plain `CAPBridgeViewController`, overriding the storyboard, so `MainViewController.capacitorDidLoad()` never ran and the game saw no `Capacitor.Plugins.Ads`. It creates `MainViewController` now.
 - **The type names the notes worried about all compile** against the real SDK, with no warnings in our files.
 - **The flow works:** status `notDetermined` → the game's explainer → Apple's prompt (answered "Ask App Not to Track" → `denied`) → `start` → LevelPlay `ready: true` → banner, interstitial and rewarded requested.
-- **Not seen yet: a real ad.** All three units answered "Mediation No fill" in the Simulator, as Android did at first (fill, not code). Next: an iPhone registered as a test device in LevelPlay and Unity, then the steps below.
+- **Not seen yet: a real ad.** All three units answered "Mediation No fill" in the Simulator, as Android did at first (fill, not code).
+- **On a real iPhone (2026-12-02, iPhone 14 Pro Max, debug build signed by the Rearden Metals team, on 5G with no Wi-Fi), still no ad:**
+  - Every unit answered 509 "Mediation No fill", although Unity Ads initialized with game ID `800453938` and produced bidding tokens.
+  - **Registered as a test device in both places** (advertising ID `B6DA0377-…D145`):
+    - Unity: Monetization › Settings › Test device.
+    - LevelPlay: Setup › Test devices for the iOS app. A device added there covers every iOS app in the account; the Android app already listed the owner's phones.
+    - Then set to UnityAds Bidding with "Test ads" on; "Reset" there undoes it.
+  - **Ruled out:**
+    - The LevelPlay setup: Unity Ads bids on all three iOS formats with game ID `800453938` and placements `BP_*_iOS`, and those placements exist and are active in Unity.
+    - The missing Store ID: Last Run Legends iOS has none and still serves.
+  - **LevelPlay's Test Suite** shows Unity Ads SDK 4.22.0, adapter 5.14.0 and SKAdNetwork found, but a Test-mode load still returns 509.
+  - **Asking the Unity Ads SDK directly in test mode, without LevelPlay**, returned "NO FILL" for Avalanche Run's iOS game, and also for Last Run Legends' iOS game (`800435813`), which does serve ads. So the cause is this phone or its network, not our code or the Unity/LevelPlay setup.
+  - **Next:** retry on Wi-Fi with any VPN, DNS or ad-blocking profile off, or on another iPhone.
+  - Android's 15 Unity impressions earned $0.01, so they were real ads; an unreleased iOS app may get no real bids until it is on TestFlight or the App Store.
 
 - **Native plugin:** `mobile/ios/App/App/AdsPlugin.swift`, the same five methods as Android (`start`, `isReady`, `showInterstitial`, `showRewarded`, `setBanner`) and the same events (`loaded`, `banner`), so `src/systems/ads.js` runs unchanged. The method is `start`, not `init`, on both platforms: Objective-C treats any `init…` method as a constructor.
 - **Registration:** `MainViewController.swift` subclasses Capacitor's bridge view controller and registers the plugin in `capacitorDidLoad()`. `Main.storyboard` now uses it.
