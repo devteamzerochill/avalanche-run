@@ -2,6 +2,13 @@
 // back to English, then to the key itself.
 
 const en = {
+  'how.controls': 'Controls',
+  'how.jumping': 'Jumping',
+  'how.grabs': 'Grabs',
+  'how.obstacles': 'Obstacles',
+  'how.multiplayer': 'Multiplayer',
+  'how.skills': 'Practice skills',
+  'how.topics': 'All topics',
   'ft.approach': 'Line up with the log. Wait for the jump cue.',
   'ft.hold': 'Hold your grab…',
   'ft.complete': 'PRACTICE COMPLETE!',
@@ -404,6 +411,13 @@ const en = {
 };
 
 const es = {
+  'how.controls': 'Controles',
+  'how.jumping': 'Saltos',
+  'how.grabs': 'Agarres',
+  'how.obstacles': 'Obstáculos',
+  'how.multiplayer': 'Multijugador',
+  'how.skills': 'Habilidades',
+  'how.topics': 'Todos los temas',
   'ft.approach': 'Apunta al tronco y espera la señal para saltar.',
   'ft.hold': 'Mantén el agarre…',
   'ft.complete': '¡PRÁCTICA COMPLETADA!',
@@ -806,6 +820,13 @@ const es = {
 };
 
 const zh = {
+  'how.controls': '操作',
+  'how.jumping': '跳跃',
+  'how.grabs': '抓板',
+  'how.obstacles': '障碍物',
+  'how.multiplayer': '多人赛',
+  'how.skills': '练习进度',
+  'how.topics': '所有主题',
   'ft.approach': '对准原木，等到提示再跳。',
   'ft.hold': '保持抓板…',
   'ft.complete': '练习完成！',

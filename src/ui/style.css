@@ -957,6 +957,32 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 
 #practiceSkip{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);max-width:50%;white-space:normal;color:white;background:#102743;min-height:40px}
 .practice-skills{list-style:none;margin:0;padding:0;display:grid;gap:5px;text-align:left;font-weight:700}
+.nav button[data-panel="how"] span{max-width:calc(100% - 12px);font-size:max(9px,calc(9.5px*var(--s)));white-space:normal;text-wrap:balance;line-height:1.15}
+.guide-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.guide-menu button,.guide-back{background:rgba(255,255,255,.09);color:inherit;border-radius:10px;text-align:left;font-weight:800}
+.guide-menu button{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:44px;padding:7px 10px;font-size:max(13px,calc(13px*var(--s)));line-height:1.15}
+.guide-menu button small{color:var(--accent);white-space:nowrap}
+.guide-menu button span{min-width:0;overflow-wrap:anywhere}
+.guide-back{align-self:flex-start;min-height:36px;padding:5px 12px;font-size:calc(14px*var(--s))}
+.guide-detail{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07)}
+.guide-detail h3{color:var(--accent);margin:0 0 6px;font-size:calc(18px*var(--s))}
+.guide-detail p{margin:0;font-size:calc(15px*var(--s));line-height:1.4}
+.guide-actions{display:flex;gap:6px}
+.guide-actions .btn{flex:1;min-width:0;padding:5px 8px}
+#panel.how .card-body>*{animation:none}
+@media (orientation:landscape) and (max-height:540px){
+  body:not(.portrait-lock) #panel.how .card{width:min(660px,100%)}
+  body:not(.portrait-lock) #panel.how .card-body{gap:6px;padding-block:5px 10px}
+  body:not(.portrait-lock) .guide-detail .practice-skills{grid-template-columns:1fr 1fr;font-size:14px}
+  body:not(.portrait-lock) .guide-menu{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (orientation:landscape) and (max-height:390px){
+  body:not(.portrait-lock) .guide-menu{grid-template-columns:repeat(5,minmax(0,1fr))}
+  body:not(.portrait-lock) .guide-menu button{padding-inline:6px}
+  body:not(.portrait-lock) #panel.how .card-body:has(.guide-detail){display:grid;grid-template-columns:3fr 2fr;align-items:start}
+  body:not(.portrait-lock) .guide-detail{grid-area:1/1/3/2}
+  body:not(.portrait-lock) .guide-actions{flex-direction:column}
+}
 .guide-topic{padding:8px 12px;background:rgba(255,255,255,.08);border-radius:10px}
 .guide-topic summary{cursor:pointer;font-weight:800}
 .guide-topic p,.practice-score{margin:6px 0}

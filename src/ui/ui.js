@@ -1196,8 +1196,49 @@ export class UI {
   }
 
   // --- panels -------------------------------------------------------------
+  howGuide(body, checklist, skillCount) {
+    const topics = [
+      ['how.controls', 'ft.controls'], ['how.jumping', 'how.jump'],
+      ['how.grabs', 'how.grab'], ['how.obstacles', 'how.avoid'],
+      ['ft.score', 'ft.scoreHelp'], ['title.daily', 'how.daily', 'ranks'],
+      ['nav.missions', 'ft.progressHelp', 'missions'], ['nav.riders', 'ft.shopHelp', 'shop'],
+      ['how.multiplayer', 'race.rules', this.raceClient() ? 'race' : null], ['how.skills'],
+    ];
+    const selected = this.guideTopic;
+    const replay = `<button id="practiceGo" class="btn primary">${esc(t('ft.replay'))}</button>`;
+    if (selected == null) {
+      body.innerHTML = `<div class="guide-menu">${topics.map(([title], i) =>
+        `<button data-topic="${i}"><span>${esc(t(title))}</span>${title === 'how.skills' ? `<small>${skillCount}/4</small>` : ''}</button>`).join('')}</div>` + replay;
+      for (const button of body.querySelectorAll('[data-topic]')) {
+        press(button, () => {
+          this.guideTopic = Number(button.dataset.topic);
+          this.renderPanel();
+          $('guideHeading').focus();
+        });
+      }
+      return;
+    }
+    const [title, info, destination] = topics[selected];
+    const instruction = { 'how.jumping': 'how.jump.h', 'how.grabs': 'how.grab.h', 'how.obstacles': 'how.avoid.h' }[title];
+    const content = info ? `<p>${esc(t(info))}</p>` : `<ul class="practice-skills">${checklist}</ul>`;
+    const linkLabel = { ranks: 'nav.ranks', missions: 'nav.missions', shop: 'nav.riders', race: 'race.title' };
+    body.innerHTML = `<button id="guideBack" class="guide-back">‹ ${esc(t('how.topics'))}</button>
+      <section class="guide-detail"><h3 id="guideHeading" tabindex="-1">${esc(t(instruction || title))}</h3>${content}</section>` +
+      '<div class="guide-actions">' + (destination ? `<button id="guideOpen" class="btn">${esc(t(linkLabel[destination]))} ›</button>` : '') + replay + '</div>';
+    press($('guideBack'), () => {
+      this.guideTopic = null;
+      this.renderPanel();
+      body.querySelector(`[data-topic="${selected}"]`).focus();
+    });
+    if (destination) press($('guideOpen'), () => {
+      this.closePanel();
+      this.openPanel(destination === 'race' && this.raceIn() ? 'lobby' : destination);
+    });
+  }
+
   openPanel(name) {
     this.panelName = name;
+    if (name === 'how') this.guideTopic = null;
     if (name === 'race' && !this.hooks.seenRaceGuide()) {
       this.raceTab = 'race';
       this.hooks.raceGuideSeen();
@@ -1211,6 +1252,7 @@ export class UI {
     this.renderPanel();
     this.el.panel.classList.toggle('lobby', name === 'lobby');
     this.el.panel.classList.toggle('shop', name === 'shop');
+    this.el.panel.classList.toggle('how', name === 'how');
     // The lobby's riders and the shop's fox stand behind the panel: no title stack over them.
     if (name === 'lobby' || name === 'shop') this.el.title.classList.add('out');
     this.el.panel.classList.remove('hidden');
@@ -1263,16 +1305,7 @@ export class UI {
       const action = (id, key, primary) => `<button id="${id}" class="btn${primary ? ' primary' : ''}">${esc(t(key))}</button>`;
       const note = (key) => `<p class="note">${esc(t(key))}</p>`;
       if (name === 'how') {
-        const topics = [[p.settings.tapSteer ? 'hint.tapSteer' : 'how.steer.h', 'ft.controls'], ['how.jump.h', 'how.jump'], ['how.grab.h', 'how.grab'], ['how.avoid.h', 'how.avoid'],
-          ['ft.score', 'ft.scoreHelp'], ['title.daily', 'how.daily'], ['nav.missions', 'ft.progressHelp'], ['nav.riders', 'ft.shopHelp'], ['race.title', 'race.rules']];
-        body.innerHTML = action('practiceGo', 'ft.replay', true) + `<ul class="practice-skills">${checklist}</ul>` +
-          topics.map(([title, info]) => `<details class="guide-topic"><summary>${esc(t(title))}</summary><p>${esc(t(info))}</p></details>`).join('') +
-          ['missions', 'shop', 'ranks', ...(this.raceClient() ? ['race'] : [])].map(id =>
-            action('guide-' + id, { shop: 'nav.riders', missions: 'nav.missions', ranks: 'nav.ranks', race: 'race.title' }[id])).join('');
-        for (const id of ['missions', 'shop', 'ranks', 'race']) {
-          const button = $('guide-' + id);
-          if (button) press(button, () => { this.closePanel(); this.openPanel(id === 'race' && this.raceIn() ? 'lobby' : id); });
-        }
+        this.howGuide(body, checklist, skills.length);
       } else {
         const summary = result?.summary;
         const recap = summary ? `<p class="practice-score"><b>${summary.score} ${esc(t('unit.pts'))}</b> · ${esc(t('end.ridden', { n: summary.distance }))}</p>` +
