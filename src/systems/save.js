@@ -24,7 +24,7 @@ export function defaultProfile() {
     runsToday: [], // [{score, time}]
     ghost: null, // {day, seed, version, score, data}
     seenHow: false,
-    firstRideChosen: false,
+    seenRideIntro: false,
     practiceSkills: [],
     seenRaceGuide: false,
     settings: {
@@ -69,7 +69,7 @@ export class Store {
     }
     if (raw && typeof raw === 'object') {
       Object.assign(base, raw);
-      if (raw.firstRideChosen === undefined) base.firstRideChosen = !!(raw.seenHow || raw.totals?.runs || raw.best);
+      if (raw.seenRideIntro === undefined) base.seenRideIntro = !!(raw.firstRideChosen || raw.seenHow || raw.totals?.runs || raw.best);
       if (!Array.isArray(base.practiceSkills)) base.practiceSkills = [];
       base.settings = Object.assign(defaultProfile().settings, raw.settings || {});
       base.totals = Object.assign(defaultProfile().totals, raw.totals || {});

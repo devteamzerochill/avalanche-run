@@ -10,6 +10,7 @@
 //   import { a, b as c } from './x.js';   import * as NS from 'three';
 //   export const|let|function|class NAME   export { a as b, c };
 import fs from 'node:fs';
+import { GUIDE_ART } from '../src/systems/assets.js';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -84,8 +85,8 @@ const t0 = Date.now();
 load('src/main.js');
 const bundle = '(function(){\n"use strict";\n' + order.map((m) => m.code).join('\n') + '\n})();\n';
 const css = minifyCss(read('src/ui/style.css'));
-const objectiveArt = 'assets/ride-to-multiplayer.webp';
-const imageAssets = { practiceObjective: fs.readFileSync(path.join(root, objectiveArt)).toString('base64') };
+const imageAssets = Object.fromEntries(Object.entries(GUIDE_ART).map(([key, file]) =>
+  [key, fs.readFileSync(path.join(root, file)).toString('base64')]));
 const html = read('index.html');
 const pkg = JSON.parse(read('package.json'));
 
@@ -105,7 +106,7 @@ fs.writeFileSync(path.join(dist, 'web/game.js'), bundle);
 const gameTag = `<script>window.__ASSETS__=Object.assign(window.__ASSETS__||{},${JSON.stringify(imageAssets)});</script>\n<script src="game.js?v=${zlib.crc32 ? zlib.crc32(bundle).toString(36) : bundle.length.toString(36)}"></script>`;
 fs.writeFileSync(path.join(dist, 'web/index.html'), page(`<style>${css}</style>`, gameTag));
 // Keep file URLs available to restricted embeds and rides opened before an update.
-for (const file of [objectiveArt, 'assets/outrun-the-avalanche.webp']) {
+for (const file of Object.values(GUIDE_ART)) {
   fs.copyFileSync(path.join(root, file), path.join(dist, 'web', file));
 }
 const audioDir = path.join(root, 'assets/audio');
@@ -176,7 +177,7 @@ console.log(`  three.js             ${kb(bundle.length - own)}`);
 console.log(`  audio (8 mp3)        ${kb(audioBytes)}`);
 console.log(`web build   dist/web/`);
 console.log(`  index.html + game.js ${kb(webFiles.reduce((n, f) => n + size(f), 0))}   gzip ${kb(webFiles.reduce((n, f) => n + gz(fs.readFileSync(f)), 0))}`);
-console.log(`  total with audio/art ${kb(webFiles.reduce((n, f) => n + size(f), 0) + audioBytes + size(path.join(root, objectiveArt)))}`);
+console.log(`  total with audio/art ${kb(webFiles.reduce((n, f) => n + size(f), 0) + audioBytes + Object.values(GUIDE_ART).reduce((n, f) => n + size(path.join(root, f)), 0))}`);
 console.log(`app build   dist/app/ (web build for the phone apps)`);
 console.log(`playable    dist/avalanche-run-playable.html`);
 console.log(`  single file          ${kb(size(singlePath))}   gzip ${kb(gz(fs.readFileSync(singlePath)))}`);

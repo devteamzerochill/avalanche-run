@@ -1,6 +1,7 @@
 // DOM user interface: title, HUD, panels, pause, end card, toasts.
 // The HUD only touches the DOM when a value changes.
 import { CONFIG, RIDERS, BOARDS, QUICK_CHAT, QUICK_EMOTES, TRAILS } from '../config.js';
+import { showGuideArt } from '../systems/assets.js';
 import { FRAME } from './frame.js';
 import { t, LANGS, LANG_NAMES } from '../systems/i18n.js';
 import { missionById, nextStreakReward, owns, leaderboard } from '../systems/meta.js';
@@ -1196,6 +1197,28 @@ export class UI {
   }
 
   // --- panels -------------------------------------------------------------
+  rideSlides(body, firstRun) {
+    const slides = ['carve', 'jump', 'grab', 'dash', 'practiceObjective'];
+    const i = this.rideSlide;
+    const key = slides[i];
+    const last = i === slides.length - 1;
+    const tapSteer = this.profile().settings.tapSteer && (key === 'carve' || key === 'jump');
+    body.innerHTML = `<div class="ride-slide-art${last ? ' loop-art' : ''}"><img alt=""><b>${i + 1} / ${slides.length}</b></div>
+      <div class="ride-slide-copy"><h2 tabindex="-1" id="slideTitle">${esc(t('slide.' + key))}</h2><p>${esc(t('slide.' + key + (tapSteer ? '.tapSteer' : '.body')))}</p></div>
+      <div class="ride-slide-dots">${slides.map((slide, index) => `<button aria-label="${index + 1}. ${esc(t('slide.' + slide))}" aria-current="${i === index ? 'step' : 'false'}"></button>`).join('')}</div>
+      <div class="ride-slide-actions"><button class="slide-skip">${esc(t(firstRun ? 'ft.skip' : 'ui.back'))}</button>
+      <button class="btn primary slide-next">${esc(t(last ? 'slide.start' : 'slide.next'))}</button></div>`;
+    showGuideArt(body.querySelector('img'), key);
+    const move = (index) => {
+      this.rideSlide = index;
+      this.rideSlides(body, firstRun);
+      $('slideTitle').focus();
+    };
+    body.querySelectorAll('.ride-slide-dots button').forEach((button, index) => press(button, () => move(index)));
+    press(body.querySelector('.slide-next'), () => last ? this.hooks.chooseRide(true) : move(i + 1));
+    press(body.querySelector('.slide-skip'), () => firstRun ? this.hooks.chooseRide(false) : this.openPanel('how'));
+  }
+
   howGuide(body, checklist, skillCount) {
     const topics = [
       ['how.controls', 'ft.controls'], ['how.jumping', 'how.jump'],
@@ -1208,7 +1231,8 @@ export class UI {
     const replay = `<button id="practiceGo" class="btn primary">${esc(t('ft.replay'))}</button>`;
     if (selected == null) {
       body.innerHTML = `<div class="guide-menu">${topics.map(([title], i) =>
-        `<button data-topic="${i}"><span>${esc(t(title))}</span>${title === 'how.skills' ? `<small>${skillCount}/4</small>` : ''}</button>`).join('')}</div>` + replay;
+        `<button data-topic="${i}"><span>${esc(t(title))}</span>${title === 'how.skills' ? `<small>${skillCount}/4</small>` : ''}</button>`).join('')}</div><div class="guide-actions"><button class="btn" id="guideSlides">${esc(t('slide.overview'))}</button>${replay}</div>`;
+      press($('guideSlides'), () => this.openPanel('overview'));
       for (const button of body.querySelectorAll('[data-topic]')) {
         press(button, () => {
           this.guideTopic = Number(button.dataset.topic);
@@ -1239,6 +1263,10 @@ export class UI {
   openPanel(name) {
     this.panelName = name;
     if (name === 'how') this.guideTopic = null;
+    const slideshow = name === 'firstRide' || name === 'overview';
+    if (slideshow) this.rideSlide = 0;
+    this.el.title.inert = slideshow;
+    this.el.panel.classList.toggle('ride-slides', slideshow);
     if (name === 'race' && !this.hooks.seenRaceGuide()) {
       this.raceTab = 'race';
       this.hooks.raceGuideSeen();
@@ -1256,6 +1284,7 @@ export class UI {
     // The lobby's riders and the shop's fox stand behind the panel: no title stack over them.
     if (name === 'lobby' || name === 'shop') this.el.title.classList.add('out');
     this.el.panel.classList.remove('hidden');
+    if (slideshow) $('slideTitle').focus();
   }
 
   // The apps open on sign-in, and it stays until the player signs in (DECISIONS 75).
@@ -1277,6 +1306,7 @@ export class UI {
     if (this.panelName === 'lobby' && !force) return;
     if (this.panelName === 'account' && this.signInGate() && !force) return;
     const was = this.panelName;
+    this.el.title.inert = false;
     this.panelName = '';
     this.shopConfirm = null;
     if (was === 'shop') (this.tryOn = {}), this.hooks.preview();
@@ -1290,14 +1320,16 @@ export class UI {
     const body = this.el.panelBody;
     const name = this.panelName;
     const p = this.profile();
-    const titles = { firstRide: 'ft.practice', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
+    const titles = { firstRide: 'slide.overview', overview: 'slide.overview', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
     // With races on, Ranks has two tabs: today's mountain and the race leaders.
     const raceRanks = name === 'ranks' && !!this.raceClient();
     const ranksTab = raceRanks ? this.ranksTab || 'daily' : 'daily';
     this.el.panelTitle.textContent = t(name === 'ranks' && ranksTab === 'race' ? 'ranks.raceTitle' : titles[name]);
     if (name === 'race') {
       this.racePanel(body);
-    } else if (name === 'how' || name === 'firstRide' || name === 'practiceResult') {
+    } else if (name === 'firstRide' || name === 'overview') {
+      this.rideSlides(body, name === 'firstRide');
+    } else if (name === 'how' || name === 'practiceResult') {
       const result = name === 'practiceResult' ? this.hooks.practiceResult() : null;
       const skills = result ? result.skills : this.hooks.practiceSkills();
       const checklist = ['carve', 'jump', 'grab', 'dash'].map(id =>
@@ -1310,20 +1342,11 @@ export class UI {
         const summary = result?.summary;
         const recap = summary ? `<p class="practice-score"><b>${summary.score} ${esc(t('unit.pts'))}</b> · ${esc(t('end.ridden', { n: summary.distance }))}</p>` +
           (summary.cause && summary.cause !== 'timeout' ? `<p class="note">${esc(rideCause(summary))}</p>` : '') : '';
-        let objective = '';
-        if (result) {
-          const steps = ['ride', 'collect', 'customize', 'race'].map(step => `<li>${esc(t('ft.loop.' + step))}</li>`).join('');
-          objective = `<figure class="practice-objective"><img width="960" height="320" alt=""><figcaption><ol>${steps}</ol></figcaption></figure>`;
-        }
+        const steps = ['ride', 'collect', 'customize', 'race'].map(step => `<li>${esc(t('ft.loop.' + step))}</li>`).join('');
+        const objective = `<figure class="practice-objective"><img width="960" height="320" alt=""><figcaption><ol>${steps}</ol></figcaption></figure>`;
         body.innerHTML = objective + recap + note('ft.intro') + `<ul class="practice-skills">${checklist}</ul>` +
-          action('practiceGo', result ? 'ft.replay' : 'ft.practice', !result) + action('practiceSolo', result ? 'title.solo' : 'ft.skip', !!result);
-        if (result) {
-          const image = body.querySelector('.practice-objective img');
-          const file = 'assets/ride-to-multiplayer.webp';
-          const embedded = window.__ASSETS__?.practiceObjective;
-          if (embedded) image.addEventListener('error', () => { image.src = file; }, { once: true });
-          image.src = embedded ? 'data:image/webp;base64,' + embedded : file;
-        }
+          action('practiceGo', 'ft.replay', false) + action('practiceSolo', 'title.solo', true);
+        showGuideArt(body.querySelector('.practice-objective img'), 'practiceObjective');
         press($('practiceSolo'), () => this.hooks.chooseRide(false));
       }
       press($('practiceGo'), () => this.hooks.chooseRide(true));

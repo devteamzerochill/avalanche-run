@@ -119,8 +119,6 @@ class Game {
       play: () => this.play(),
       chooseRide: (practice) => {
         this.ui.closePanel();
-        this.store.profile.firstRideChosen = true;
-        this.store.save();
         this.play(false, practice);
       },
       practiceSkills: () => this.store.profile.practiceSkills,
@@ -201,6 +199,7 @@ class Game {
       doubleFlakes: () => this.doubleFlakes(),
       adDouble: () => this.watchDouble(),
       panelClosed: (name) => {
+        if (name === 'account') this.showFirstRide();
         if ((name === 'lobby' || name === 'shop') && this.state === 'title') this.ui.showTitle(true);
         // A race is over once its result panel is closed.
         if (name === 'race' && this.raceMode && this.state === 'end') this.toTitle();
@@ -297,6 +296,7 @@ class Game {
     this.last = 0;
     this.frame(0, true);
     this.ui.hideLoader();
+    this.showFirstRide();
     track('boot');
     requestAnimationFrame((ts) => this.loop(ts));
     if (query.get('bench') === 'parts') this.perf.runParts();
@@ -425,14 +425,18 @@ class Game {
   }
 
   // --- flow ---------------------------------------------------------------
+  showFirstRide() {
+    if (this.store.profile.seenRideIntro || this.state !== 'title' || this.ui.panelName ||
+        this.ui.signInGate() || this.ui.raceIn() || AD || RECORD || this.botOn || query.has('bench')) return;
+    this.ui.openPanel('firstRide');
+    this.store.profile.seenRideIntro = true;
+    this.store.save();
+  }
+
   play(replay, practice) {
     if (this.ui.panelName || this.wiping) return;
     // Checked in to a race: the lobby, not a solo run (DECISIONS 66).
     if (this.ui.raceIn() && !this.raceMode) return this.ui.openPanel('lobby');
-    if (practice === undefined && !replay && !AD && !RECORD && !this.botOn &&
-        !this.store.profile.firstRideChosen && !this.profile.totals.runs && !this.profile.best) {
-      return this.ui.openPanel('firstRide');
-    }
     this.audio.unlock();
     this.audio.play('start');
     this.audio.play('whoosh');

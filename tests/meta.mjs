@@ -33,10 +33,16 @@ export function runMetaTests() {
 
   test('first ride: recognize returning players and persist earned practice skills', () => {
     const mem = memory();
-    eq(new Store(mem).profile.firstRideChosen, false);
+    eq(new Store(mem).profile.seenRideIntro, false);
+    const first = new Store(mem);
+    first.profile.seenRideIntro = true;
+    first.save();
+    eq(new Store(mem).profile.seenRideIntro, true, 'first launch is remembered before a ride is played');
+    mem.setItem('avalanche-run-2', JSON.stringify({ firstRideChosen: true }));
+    eq(new Store(mem).profile.seenRideIntro, true, 'keep previous tutorial choices');
     mem.setItem('avalanche-run-2', JSON.stringify({ totals: { runs: 2 }, flakes: 12 }));
     const store = new Store(mem);
-    eq(store.profile.firstRideChosen, true);
+    eq(store.profile.seenRideIntro, true);
     store.profile.practiceSkills.push('carve');
     store.save();
     const p = new Store(mem).profile;
