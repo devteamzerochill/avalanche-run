@@ -135,7 +135,6 @@ export class UI {
     press($('specLeave'), () => this.hooks.specLeave());
     press($('againBtn'), () => hooks.again());
     press($('endDouble'), () => ($('endDouble').classList.add('hidden'), hooks.adDouble()));
-    press($('endPractice'), () => hooks.chooseRide(true));
     press($('backBtn'), () => hooks.back());
     press($('panelClose'), () => this.closePanel());
     press(this.el.titleCta, () => hooks.cta());

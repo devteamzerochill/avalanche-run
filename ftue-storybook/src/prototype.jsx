@@ -162,7 +162,7 @@ export function Prototype({ start = 'launch' }) {
             <p className="result-tip">{solo ? 'Tip · Start your carve early to leave room around pines.' : 'Perfect landing! Release your grab before touching down to get a speed boost.'}</p>
             <div className="action-stack">
               <button className="btn primary" onClick={() => setScreen('solo')}>Ride Again</button>
-              <button className="btn secondary" onClick={startPractice}>Replay Practice</button>
+              {!solo && <button className="btn secondary" onClick={startPractice}>Replay Practice</button>}
               <button className="btn quiet" onClick={() => setScreen('race')}>How Race works</button>
             </div>
           </>}

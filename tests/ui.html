@@ -45,6 +45,34 @@ async function run() {
   check(body.scrollHeight <= body.clientHeight || w.getComputedStyle(body).overflowY === 'auto', 'Short screens must be able to reach all shop items');
   ui.closePanel();
 
+  for (const [width, height] of [[320, 480], [390, 844], [568, 320]]) {
+    frame.width = width;
+    frame.height = height;
+    for (const lang of ['en', 'es', 'zh']) {
+      game.setSetting('lang', lang);
+      ui.showEnd({ summary: game.sim.summary(), profile: game.profile, result: { completed: [], missionFlakes: 0 } });
+      await new Promise(resolve => w.requestAnimationFrame(() => w.requestAnimationFrame(resolve)));
+      const again = byId('againBtn');
+      const actions = again.parentElement;
+      check(actions.children.length === 2 && actions.lastElementChild === byId('backBtn'), 'Wipeout must offer Ride Again and Back');
+      again.scrollIntoView({ block: 'center' });
+      const label = doc.createRange();
+      label.selectNodeContents(again);
+      const text = label.getBoundingClientRect();
+      const button = again.getBoundingClientRect();
+      const card = again.closest('.end-card').getBoundingClientRect();
+      check(text.width > 0 && text.left >= button.left && text.right <= button.right &&
+        text.top >= button.top && text.bottom <= button.bottom &&
+        button.left >= card.left && button.right <= card.right && button.top >= card.top && button.bottom <= card.bottom,
+        'Ride Again must be fully readable and reachable at ' + width + '×' + height + ' in ' + lang);
+      ui.hideEnd();
+    }
+  }
+  game.setSetting('lang', 'en');
+  ui.openPanel('how');
+  check(byId('practiceGo')?.offsetWidth > 0, 'Learn must still offer Replay Practice');
+  ui.closePanel();
+
   ui.hooks.host = () => ({ active: true, live: { session: null } });
   ui.openPanel('account');
   const password = byId('acctPass');
