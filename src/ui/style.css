@@ -604,16 +604,22 @@ body.reduced .call{animation:callfade 1.5s both}
 @media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) .title-top{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}}
 
 /* ---------- scrolling loops without CSS variables (Safari-safe) ---------- */
-@keyframes scroll40{from{background-position:0 0}to{background-position:40px 0}}
-@keyframes scroll44{from{background-position:0 0}to{background-position:44px 0}}
-@keyframes scroll24{from{background-position:0 0}to{background-position:24px 0}}
 @keyframes scroll16{from{background-position:0 0}to{background-position:16px 0}}
 @keyframes scroll14{from{background-position:0 0}to{background-position:14px 0}}
-@keyframes scroll22d{from{background-position:0 0}to{background-position:22px 22px}}
-.btn.primary{animation:scroll40 .9s linear infinite}
-.btn.big{animation:popin .55s .2s both,scroll40 .9s linear infinite,breathe 1.8s 1s ease-in-out infinite}
-.end-btns .btn.primary{animation:popin .45s 1s both,scroll40 .9s linear infinite}
-.end-head{animation:scroll40 .9s linear infinite}
+/* Stripes slide as their own layer (DECISIONS 97): a ::before copies the element's
+   background (so theme colours still apply), sits behind its text one tile larger,
+   and moves one tile by transform instead of repainting the element every frame. */
+.btn.primary,.end-head,#meterFill{overflow:hidden;isolation:isolate}
+.end-head{position:relative}
+.btn.primary::before,.end-head::before,#meterFill::before{content:"";position:absolute;z-index:-1;background:inherit;pointer-events:none;will-change:transform}
+.btn.primary::before,.end-head::before{top:0;bottom:0;left:-40px;right:0;animation:slide40 .9s linear infinite}
+#meterFill::before{top:-22px;left:-22px;right:0;bottom:0;animation:slide22d 1s linear infinite}
+@keyframes slide40{to{transform:translateX(40px)}}
+@keyframes slide22d{to{transform:translate(22px,22px)}}
+.btn.primary{animation:none}
+.btn.big{animation:popin .55s .2s both,breathe 1.8s 1s ease-in-out infinite}
+.end-btns .btn.primary{animation:popin .45s 1s both}
+.end-head{animation:none}
 /* Patterns behind moving or text-heavy layers slide by transform (DECISIONS 97): a moving
    background made iOS repaint the whole layer, banner text included, every frame. Each moves
    one tile; the banner strip slides along its own slant, past both screen edges. */
@@ -622,12 +628,12 @@ body.reduced .call{animation:callfade 1.5s both}
 #zone.go .zband{animation:zin 2.6s cubic-bezier(.2,.9,.3,1) both}
 #zone.go .zband::before{will-change:transform;animation:slide44 .8s linear infinite}
 @keyframes slide44{to{transform:translateX(44px)}}
-#meterFill{animation:scroll22d 1s linear infinite}
+#meterFill{animation:none}
 .card-head::after{animation:scroll16 .45s linear infinite}
 #zone.go .zdots{will-change:transform;animation:zfade 2.6s both,zdots24 .5s linear infinite}
 @keyframes zdots24{from{transform:skewY(-5deg)}to{transform:skewY(-5deg) translateX(24px)}}
 #mirror::after{animation:scroll14 .4s linear infinite}
-body.reduced #title .tband i,body.reduced .btn.primary,body.reduced .btn.big,body.reduced .end-btns .btn.primary,body.reduced .end-head,body.reduced .card-head::after,body.reduced #meterFill,body.reduced #mirror::after{animation:none}
+body.reduced #title .tband i,body.reduced .btn.primary,body.reduced .btn.big,body.reduced .end-btns .btn.primary,body.reduced .end-head,body.reduced .card-head::after,body.reduced #meterFill,body.reduced #mirror::after,body.reduced .btn.primary::before,body.reduced .end-head::before,body.reduced #meterFill::before{animation:none}
 
 /* Portrait lock (web player): the game lives in a centred 9:16 frame; on a phone held sideways a card asks to rotate. */
 body.portrait-lock{background:radial-gradient(ellipse at 50% 30%,#1d3f73 0,#0c1c35 70%)}
@@ -693,6 +699,7 @@ body.reduced .daily-reward,body.reduced .online.saving .ol-line span{animation:n
 .race-hero .tiles b{color:var(--reward);white-space:nowrap}
 .btn.big.race-go{min-width:0;width:100%;min-height:calc(62px*var(--s));padding:0 12px;font-size:calc(23px*var(--s));letter-spacing:1.5px;text-transform:uppercase;white-space:nowrap}
 .btn.big.race-go:disabled{animation:none;opacity:.45}
+.btn.big.race-go:disabled::before{animation:none}
 .race-in{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 14px;border-radius:16px;background:rgba(93,234,154,.14);border:2px solid var(--good);animation:rise .3s both}
 .race-in b{font-size:calc(18px*var(--s));font-weight:900;letter-spacing:1px;color:var(--good)}
 .race-in p{margin:0;font-size:calc(12px*var(--s));line-height:1.35;opacity:.85}
@@ -838,8 +845,9 @@ body.has-race #playBtn{font-size:calc(28px*var(--s))}
 .btn.big.rc-go b{font-size:calc(18px*var(--s));white-space:nowrap}
 .btn.big.rc-go small{font-size:calc(10.5px*var(--s));font-weight:800;letter-spacing:.3px;text-transform:none;white-space:nowrap;opacity:.85;margin-top:2px}
 #tRace .btn.rc-go[data-kind=in]{background:color-mix(in srgb,var(--good) 22%,rgba(12,28,53,.6));border-color:var(--good);color:var(--good);animation:none}
-#tRace .btn.rc-go[data-kind=in]::after{display:none}
+#tRace .btn.rc-go[data-kind=in]::after,#tRace .btn.rc-go[data-kind=in]::before{display:none}
 #tRace .btn.rc-go[data-kind=low]{opacity:.55;animation:none}
+#tRace .btn.rc-go[data-kind=low]::before{animation:none}
 body.has-race #title .tag{display:none}
 body.reduced .pc,body.reduced .rc-live::before,body.reduced .pc-race.soon .rc-clock{animation:none}
 .race-hero.void{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 16%,rgba(12,28,53,.5))}
@@ -875,7 +883,7 @@ body.reduced #title .bests{animation:none}
 .pc-mid small{font-size:calc(10.5px*var(--s));font-weight:800;opacity:.85;white-space:nowrap;margin-top:2px}
 body.has-race #title .bests{display:none}
 /* The two panel buttons hold still (no breathing; the stripes still scroll) and are a little smaller. */
-body.has-race #tPlay .btn.big{animation:popin .55s .2s both,scroll40 .9s linear infinite;min-height:calc(52px*var(--s))}
+body.has-race #tPlay .btn.big{animation:popin .55s .2s both;min-height:calc(52px*var(--s))}
 body.has-race #playBtn{font-size:calc(24px*var(--s))}
 body.has-race .btn.big.rc-go b{font-size:calc(16px*var(--s))}
 body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
