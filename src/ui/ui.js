@@ -3,6 +3,7 @@
 import { CONFIG, RIDERS, BOARDS, QUICK_CHAT, QUICK_EMOTES, TRAILS } from '../config.js';
 import { showGuideArt } from '../systems/assets.js';
 import { FRAME } from './frame.js';
+import { hasFeatureTour, openFeatureTour } from './feature-tour.js';
 import { t, LANGS, LANG_NAMES } from '../systems/i18n.js';
 import { missionById, nextStreakReward, owns, leaderboard } from '../systems/meta.js';
 import { APP } from '../systems/live.js';
@@ -1261,6 +1262,7 @@ export class UI {
   }
 
   openPanel(name) {
+    this.dismissFeatureTour();
     this.panelName = name;
     if (name === 'how') this.guideTopic = null;
     const slideshow = name === 'firstRide' || name === 'overview';
@@ -1285,6 +1287,20 @@ export class UI {
     if (name === 'lobby' || name === 'shop') this.el.title.classList.add('out');
     this.el.panel.classList.remove('hidden');
     if (slideshow) $('slideTitle').focus();
+    if (hasFeatureTour(name) && this.hooks.beginFeatureTour(name)) {
+      this.el.title.inert = true;
+      this.featureTour = openFeatureTour(this.el.panel, name, () => {
+        this.dismissFeatureTour();
+        $('panelClose').focus({ preventScroll: true });
+      });
+    }
+  }
+
+  dismissFeatureTour() {
+    if (!this.featureTour) return;
+    this.featureTour.close();
+    this.featureTour = null;
+    this.el.title.inert = false;
   }
 
   // The apps open on sign-in, and it stays until the player signs in (DECISIONS 75).
@@ -1306,6 +1322,7 @@ export class UI {
     if (this.panelName === 'lobby' && !force) return;
     if (this.panelName === 'account' && this.signInGate() && !force) return;
     const was = this.panelName;
+    this.dismissFeatureTour();
     this.el.title.inert = false;
     this.panelName = '';
     this.shopConfirm = null;
@@ -1532,6 +1549,7 @@ export class UI {
       });
     }
     if (raceRanks) this.ranksTabs(body);
+    this.featureTour?.refresh();
     // Rows slide in once per opening. A re-render when data arrives (the live
     // board, race leaders) carries on from where the slide-in has got to
     // instead of starting it again (style.css: --since).

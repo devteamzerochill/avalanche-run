@@ -31,6 +31,21 @@ export function runMetaTests() {
     eq(new Store(mem).profile.best, 0, 'corrupt save falls back to defaults');
   });
 
+  test('feature tours: each panel opens its tour once per device, including on older saves', () => {
+    const mem = memory();
+    mem.setItem('avalanche-run-2', JSON.stringify({ seenRideIntro: true }));
+    const first = new Store(mem);
+    const secondTab = new Store(mem);
+    for (const name of ['missions', 'shop', 'ranks']) {
+      eq(first.beginFeatureTour(name), true);
+      eq(first.beginFeatureTour(name), false);
+      secondTab.save();
+      eq(secondTab.beginFeatureTour(name), false, 'an already open tab remembers the visit');
+      eq(new Store(mem).beginFeatureTour(name), false);
+    }
+    eq(new Store(memory()).beginFeatureTour('shop'), true);
+  });
+
   test('first ride: recognize returning players and persist earned practice skills', () => {
     const mem = memory();
     eq(new Store(mem).profile.seenRideIntro, false);

@@ -1,5 +1,4 @@
-// Persistence. One JSON blob in localStorage; survives private mode and
-// blocked storage by falling back to memory.
+// The profile and device-wide tutorial markers fall back to memory if storage is blocked.
 import { MISSIONS } from '../config.js';
 
 const KEY = 'avalanche-run-2';
@@ -57,6 +56,7 @@ export class Store {
       this.storage = null;
     }
     this.profile = this.load();
+    this.seenFeatureTours = new Set(Array.isArray(this.profile.seenFeatureTours) ? this.profile.seenFeatureTours : []);
   }
 
   load() {
@@ -80,6 +80,18 @@ export class Store {
       base.missions.next++;
     }
     return base;
+  }
+
+  beginFeatureTour(name) {
+    const key = this.key + ':tour:' + name;
+    let seen = this.seenFeatureTours.has(name);
+    try {
+      // A save from an older tab must never overwrite another tab's first opening.
+      if (this.storage?.getItem(key)) seen = true;
+      else this.storage?.setItem(key, '1');
+    } catch { /* keep the visit in memory if storage is unavailable */ }
+    this.seenFeatureTours.add(name);
+    return !seen;
   }
 
   save() {

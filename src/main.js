@@ -133,6 +133,7 @@ class Game {
       host: () => this.host,
       race: () => this.race,
       seenRaceGuide: () => this.store.profile.seenRaceGuide,
+      beginFeatureTour: (name) => this.store.beginFeatureTour(name),
       raceGuideSeen: () => {
         if (this.store.profile.seenRaceGuide) return;
         this.store.profile.seenRaceGuide = true;
