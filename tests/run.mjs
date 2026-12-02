@@ -45,6 +45,82 @@ function run(sim, seconds, input) {
 }
 const events = (sim, type) => sim.events.filter((e) => e.type === type);
 
+test('practice: stay safe, retry each lesson, and celebrate on a clear runout', () => {
+  const sim = new Sim(2, { practice: true });
+  const course = sim.practice;
+  const earned = [];
+  function rideUntil(reached, controls) {
+    for (let i = 0; i < 60 / dt && !reached(); i++) {
+      const previous = course.target;
+      const start = sim.dist;
+      sim.step(controls());
+      ok(sim.dist > start, 'the practice rider keeps moving');
+      if (course.target && course.target !== previous) {
+        const distance = course.target.d - sim.dist;
+        const retry = previous?.kind === course.target.kind;
+        ok(course.target.d0 - sim.dist > CONFIG.practice.fogFar, 'the near edge starts in the mist');
+        ok(retry ? distance <= 95 : distance <= 135, 'each approach is short enough for practice');
+        if (retry) ok(distance < CONFIG.practice.approachDistance, 'retries come sooner than new exercises');
+      }
+      for (const e of sim.events) if (e.type === 'practiceSkill') earned.push(e.skill);
+      sim.events.length = 0;
+    }
+    ok(reached(), 'expected practice checkpoint within a minute');
+  }
+  run(sim, 60, { tx: 0 });
+  eq(course.skill, 'carve');
+  eq(sim.phase, 'ride');
+  eq(course.entities.length, 0);
+  rideUntil(() => course.skill === 'jump', () => ({ tx: 2 }));
+  const firstLog = course.target;
+  rideUntil(() => course.jumpCue(sim), () => ({ tx: firstLog.x }));
+  near((firstLog.d - sim.dist) / sim.v, 0.5, dt, 'jump cue starts half a second before the log');
+  rideUntil(() => course.target !== firstLog, () => ({ tx: firstLog.x }));
+  ok(firstLog.hit && sim.dist > firstLog.d1, 'ride through the missed log');
+  const secondLog = course.target;
+  rideUntil(() => course.target !== secondLog, () => ({ tx: secondLog.x >= 0 ? -7 : 7 }));
+  eq(course.skill, 'jump');
+  eq(sim.stats.cleanJumps, 0);
+  rideUntil(() => course.skill === 'grab', () => ({
+    tx: course.target.x, jump: !sim.air && course.jumpCue(sim),
+  }));
+  eq(sim.stats.cleanJumps, 1);
+  const firstRamp = course.target;
+  rideUntil(() => course.target !== firstRamp, () => ({ tx: firstRamp.x, grab: true }));
+  eq(course.skill, 'grab', 'holding through landing must retry');
+  rideUntil(() => course.skill === 'dash', () => ({
+    tx: course.target.x,
+    grab: sim.air && sim.timeToLand() > 0.2,
+  }));
+  const firstPad = course.target;
+  rideUntil(() => course.target !== firstPad, () => ({ tx: firstPad.x >= 0 ? -7 : 7 }));
+  eq(course.skill, 'dash', 'missing pads must keep offering the dash lesson');
+  eq(earned.slice(0, 3).join(), 'carve,jump,grab');
+  ok(course.entities.every(e => ['log', 'ramp', 'dash'].includes(e.kind)));
+});
+
+test('practice: dash ends with three seconds of clear snow', () => {
+  const sim = new Sim(2, { practice: true });
+  const course = sim.practice;
+  for (let i = 0; i < 60 / dt && !course.finishAt; i++) {
+    sim.step({
+      tx: course.target?.x ?? 2,
+      jump: course.skill === 'jump' && !sim.air && course.jumpCue(sim),
+      grab: sim.airKind === 'ramp' && sim.timeToLand() > 0.2,
+    });
+    sim.events.length = 0;
+  }
+  ok(course.finishAt > 0);
+  eq(sim.stats.dashes, 1);
+  eq(sim.stats.stumbles, 0);
+  const dist = sim.dist;
+  run(sim, 2.8);
+  eq(sim.phase, 'ride');
+  ok(sim.dist > dist && !course.entities.some(e => e.d > dist + CONFIG.hazards.dash.halfDepth));
+  run(sim, 0.3);
+  eq(sim.phase, 'over');
+});
+
 // ---------------------------------------------------------------- determinism
 test('rng: mulberry32 and seed hash are stable', () => {
   const a = mulberry32(12345);

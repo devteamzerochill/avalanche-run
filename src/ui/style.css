@@ -269,6 +269,7 @@ body.q-low *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importa
 #banner.dash #bannerSmall{color:var(--accent);font-size:calc(40px*var(--s))}
 #banner.count #bannerBig{font-size:calc(150px*var(--s));color:var(--reward)}
 #banner.go #bannerBig{font-size:calc(var(--fit,120px)*var(--s));color:#5dffa0}
+#banner.practice-complete #bannerBig{transform:skewY(-4deg)}
 #banner.count,#banner.go{top:28%}
 #combo{background:linear-gradient(#fff36b,#ff9d1e);border:3px solid var(--ink);font-style:italic;font-size:calc(26px*var(--s));box-shadow:0 5px 0 var(--ink);padding:4px 18px}
 #combo.on{transform:translateX(-50%) scale(1) rotate(-3deg) skewX(-8deg)}
@@ -304,7 +305,7 @@ body.q-low *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importa
 #jumpBtn{background:linear-gradient(#fff36b,#ffb21e);border:4px solid var(--ink);box-shadow:0 6px 0 var(--ink);font-style:italic}
 .tabs button.on{background:var(--reward)}
 .item.sel{border-color:var(--reward)}
-@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) #banner.count #bannerBig{font-size:calc(96px*var(--s))}body:not(.portrait-lock) #banner.go #bannerBig{font-size:calc(80px*var(--s))}body:not(.portrait-lock) .end-score b{font-size:calc(44px*var(--s))}body:not(.portrait-lock) .end-card h2{font-size:calc(26px*var(--s))}}
+@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) #banner.count #bannerBig{font-size:calc(96px*var(--s))}body:not(.portrait-lock) #banner.go #bannerBig{font-size:calc(min(80px,var(--fit,120px))*var(--s))}body:not(.portrait-lock) .end-score b{font-size:calc(44px*var(--s))}body:not(.portrait-lock) .end-card h2{font-size:calc(26px*var(--s))}}
 
 /* ---------- rear-view mirror ---------- */
 #mirror{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px*var(--s));width:min(calc(46*var(--vw)),250px);aspect-ratio:2.2;transform:translateX(-50%);
@@ -953,3 +954,83 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 /* The "x2" ribbon pinned to the video button's corner (owner, 2026-11-26). */
 .ad-btn[data-ribbon]::after{content:attr(data-ribbon);position:absolute;top:-11px;right:-6px;padding:3px 9px;border-radius:6px;background:#ff4d6d;color:#fff;font-size:11px;font-style:italic;font-weight:900;letter-spacing:.06em;white-space:nowrap;transform:rotate(4deg);box-shadow:0 2px 0 rgba(0,0,0,.25);animation:adRibbon 1.6s ease-in-out infinite;pointer-events:none}
 @keyframes adRibbon{0%,100%{transform:rotate(4deg) scale(1)}50%{transform:rotate(4deg) scale(1.08)}}
+
+#practiceSkip{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);max-width:50%;white-space:normal;color:white;background:#102743;min-height:40px}
+.practice-skills{list-style:none;margin:0;padding:0;display:grid;gap:5px;text-align:left;font-weight:700}
+.nav button[data-panel="how"] span{max-width:calc(100% - 12px);font-size:max(9px,calc(9.5px*var(--s)));white-space:normal;text-wrap:balance;line-height:1.15}
+.guide-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.guide-menu button,.guide-back{background:rgba(255,255,255,.09);color:inherit;border-radius:10px;text-align:left;font-weight:800}
+.guide-menu button{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:44px;padding:7px 10px;font-size:max(13px,calc(13px*var(--s)));line-height:1.15}
+.guide-menu button small{color:var(--accent);white-space:nowrap}
+.guide-menu button span{min-width:0;overflow-wrap:anywhere}
+.guide-back{align-self:flex-start;min-height:36px;padding:5px 12px;font-size:calc(14px*var(--s))}
+.guide-detail{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07)}
+.guide-detail h3{color:var(--accent);margin:0 0 6px;font-size:calc(18px*var(--s))}
+.guide-detail p{margin:0;font-size:calc(15px*var(--s));line-height:1.4}
+.guide-actions{display:flex;gap:6px}
+.guide-actions .btn{flex:1 1 auto;min-width:0;padding:5px 8px}
+.guide-actions .btn.primary{font-size:calc(16px*var(--s));letter-spacing:.5px;white-space:normal;line-height:1.15}
+#panel.how .card-body>*{animation:none}
+@media (orientation:landscape) and (max-height:540px){
+  body:not(.portrait-lock) #panel.how .card{width:min(660px,100%)}
+  body:not(.portrait-lock) #panel.how .card-body{gap:6px;padding-block:5px 10px}
+  body:not(.portrait-lock) .guide-detail .practice-skills{grid-template-columns:1fr 1fr;font-size:14px}
+  body:not(.portrait-lock) .guide-menu{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (orientation:landscape) and (max-height:390px){
+  body:not(.portrait-lock) .guide-menu{grid-template-columns:repeat(5,minmax(0,1fr))}
+  body:not(.portrait-lock) .guide-menu button{padding-inline:6px}
+  body:not(.portrait-lock) #panel.how .card-body:has(.guide-detail){display:grid;grid-template-columns:3fr 2fr;align-items:start}
+  body:not(.portrait-lock) .guide-detail{grid-area:1/1/3/2}
+  body:not(.portrait-lock) .guide-detail + .guide-actions{flex-direction:column}
+}
+.guide-topic{padding:8px 12px;background:rgba(255,255,255,.08);border-radius:10px}
+.guide-topic summary{cursor:pointer;font-weight:800}
+.guide-topic p,.practice-score{margin:6px 0}
+.practice-objective{position:relative;flex:none;margin:0;overflow:hidden;border-radius:12px;background:#152941}
+.practice-objective img{display:block;width:100%;height:auto}
+.practice-objective figcaption{position:absolute;inset:0 0 auto;padding:5px 0 12px;background:linear-gradient(to bottom,rgba(8,22,42,.94),rgba(8,22,42,.85) 65%,transparent)}
+.practice-objective ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;list-style:none;margin:0;padding:0;color:white;text-align:center;font-size:calc(13px*var(--s));font-weight:800;line-height:1.15;text-shadow:0 1px 2px #102038}
+.practice-objective li{padding:1px 3px;overflow-wrap:anywhere}
+
+/* Illustrated first ride and the replayable guide in Learn. */
+#panel.ride-slides{background:rgba(7,15,37,.78)}
+#panel.ride-slides .card{width:min(430px,100%);background:#172d51;border:3px solid #ffda65;box-shadow:0 6px 0 #13203c,0 18px 55px #09152d99}
+#panel.ride-slides .card-head{display:none}
+#panel.ride-slides .card-body{padding:12px;gap:0}
+#panel.ride-slides .card-body>*{animation:none}
+.ride-slide-art{position:relative;flex:none;aspect-ratio:2.25;border-radius:13px;overflow:hidden;background:#10233e}
+.ride-slide-art img{width:100%;height:100%;object-fit:cover;display:block}
+.ride-slide-art.loop-art img{object-fit:contain}
+.ride-slide-art b{position:absolute;top:8px;right:8px;border-radius:99px;padding:4px 10px;background:#102038ed;color:white;font-size:13px}
+.ride-slide-copy{padding:16px 8px 0;text-align:center}
+.ride-slide-copy p{margin:7px 0 0;line-height:1.35;font-size:clamp(14px,calc(16px*var(--s)),18px)}
+.ride-slide-dots,.ride-slide-actions{display:flex;align-items:center}
+.ride-slide-dots{justify-content:center;margin:4px 0}
+.ride-slide-dots button{display:grid;place-items:center;width:30px;height:32px;background:none;padding:0}
+.ride-slide-dots button::after{content:"";width:8px;height:8px;border-radius:5px;background:#94a8c8}
+.ride-slide-dots button[aria-current="step"]::after{width:22px;background:#ffda65}
+.ride-slide-actions{justify-content:space-between;gap:8px}
+.slide-skip{padding:8px;background:none;text-decoration:underline;color:#d9e8fa;font-size:14px;min-height:40px}
+.slide-next{min-width:38%}
+@media (orientation:landscape) and (max-height:540px){
+  body:not(.portrait-lock) #panel.ride-slides .card{width:min(720px,100%)}
+  body:not(.portrait-lock) #panel.ride-slides .card-body{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+  body:not(.portrait-lock) .ride-slide-art{grid-row:1/4;align-self:center}
+  body:not(.portrait-lock) .ride-slide-copy{padding:4px}
+}
+
+/* First-open tours sit inside the game frame so the ring scales with its target. */
+#panel.touring .card,#panel.touring .card-body>*{animation:none}
+.feature-tour{position:absolute;inset:0;overflow:hidden;z-index:2;touch-action:none}
+.tour-ring{position:absolute;border:2px solid var(--reward);border-radius:9px;box-shadow:0 0 0 200vmax rgba(6,14,31,.73);pointer-events:none}
+.tour-tip{position:absolute;width:min(308px,calc(100% - 16px));padding:12px 14px 10px;border:2px solid var(--reward);border-radius:14px;background:#172944;color:#fff;text-align:left;box-shadow:0 5px 18px #09132970}
+.tour-tip::before{content:"";position:absolute;left:var(--arrow-x);top:-7px;width:10px;height:10px;background:#172944;border:solid var(--reward);border-width:2px 0 0 2px;transform:translateX(-50%) rotate(45deg)}
+.tour-tip.above::before{top:auto;bottom:-7px;transform:translateX(-50%) rotate(225deg)}
+.tour-tip header,.tour-tip footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tour-tip h3{margin:0;font-size:17px;font-style:italic;line-height:1.18}
+.tour-tip small{flex:none;color:var(--reward);font-weight:800}
+.tour-tip p{margin:6px 0 8px;font-size:14px;line-height:1.35}
+.tour-tip button{min-height:36px;padding:6px 12px;font-size:14px;font-weight:800}
+.tour-skip{text-decoration:underline}
+.tour-next{border-radius:9px;background:var(--reward);color:#13223b}

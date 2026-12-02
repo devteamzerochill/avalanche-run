@@ -72,6 +72,7 @@ class Game {
     this.slowT = 0;
     this.lesson = 0; // 0 none, 1 jump lesson running, 2 grab lesson running
     this.lessonsDone = { jump: this.profile.seenHow || RECORD, grab: this.profile.seenHow || RECORD };
+    this.desktopControls = window.matchMedia('(pointer:fine)').matches;
     this.endT = 0;
     this.botOn = query.has('bot');
     this.bot = null;
@@ -116,15 +117,28 @@ class Game {
     this.ui = new UI({
       profile: () => this.profile,
       play: () => this.play(),
+      chooseRide: (practice) => {
+        this.ui.closePanel();
+        this.play(false, practice);
+      },
+      practiceSkills: () => this.store.profile.practiceSkills,
+      practiceResult: () => this.practiceResult,
       again: () => this.endT > 0.9 && !this.raceMode && this.play(true),
       back: () => this.endT > 0.9 && this.toTitle(),
       pause: () => this.pause(),
       resume: () => this.resume(),
-      restart: () => this.play(true),
+      restart: () => this.play(true, !!this.practice),
       quit: () => this.toTitle(),
       cta: () => openStore(),
       host: () => this.host,
       race: () => this.race,
+      seenRaceGuide: () => this.store.profile.seenRaceGuide,
+      beginFeatureTour: (name) => this.store.beginFeatureTour(name),
+      raceGuideSeen: () => {
+        if (this.store.profile.seenRaceGuide) return;
+        this.store.profile.seenRaceGuide = true;
+        this.store.save();
+      },
       // Server calls block input until they answer (ui.busy; done in onRace / onHost).
       raceCheckIn: () => this.race && this.race.room && (this.ui.busy('race', t('busy.checkin')), this.race.checkIn()),
       raceWithdraw: () => this.race && this.race.room && (this.ui.busy('race', t('busy.leave')), this.race.withdraw()),
@@ -186,6 +200,7 @@ class Game {
       doubleFlakes: () => this.doubleFlakes(),
       adDouble: () => this.watchDouble(),
       panelClosed: (name) => {
+        if (name === 'account') this.showFirstRide();
         if ((name === 'lobby' || name === 'shop') && this.state === 'title') this.ui.showTitle(true);
         // A race is over once its result panel is closed.
         if (name === 'race' && this.raceMode && this.state === 'end') this.toTitle();
@@ -255,6 +270,7 @@ class Game {
       } else if (this.state !== 'paused') this.audio.resume();
     });
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.closest?.('button, input, select, summary')) return;
       if (e.key === 'Enter' && this.state === 'title' && !this.ui.panelName) this.play();
       else if (e.key === 'Enter' && this.state === 'end' && this.endT > 0.9 && !this.raceMode) this.play(true);
       else if (e.key === 'Escape' || e.key === 'p') {
@@ -281,6 +297,7 @@ class Game {
     this.last = 0;
     this.frame(0, true);
     this.ui.hideLoader();
+    this.showFirstRide();
     track('boot');
     requestAnimationFrame((ts) => this.loop(ts));
     if (query.get('bench') === 'parts') this.perf.runParts();
@@ -302,6 +319,8 @@ class Game {
   }
 
   newSim(seed, opts) {
+    this.practice = null;
+    this.ui.practiceHud(null);
     this.sim = new Sim(seed != null ? seed : this.seed(), opts || { timeCap: AD ? CONFIG.ad.maxPlayTime : 0 });
     this.stage.terrain.setCliffs(this.sim.course.cliffs);
     this.recorder = new Recorder();
@@ -407,7 +426,15 @@ class Game {
   }
 
   // --- flow ---------------------------------------------------------------
-  play(replay) {
+  showFirstRide() {
+    if (this.store.profile.seenRideIntro || this.state !== 'title' || this.ui.panelName ||
+        this.ui.signInGate() || this.ui.raceIn() || AD || RECORD || this.botOn || query.has('bench')) return;
+    this.ui.openPanel('firstRide');
+    this.store.profile.seenRideIntro = true;
+    this.store.save();
+  }
+
+  play(replay, practice) {
     if (this.ui.panelName || this.wiping) return;
     // Checked in to a race: the lobby, not a solo run (DECISIONS 66).
     if (this.ui.raceIn() && !this.raceMode) return this.ui.openPanel('lobby');
@@ -417,26 +444,37 @@ class Game {
     this.wiping = true;
     this.ui.wipe(() => {
       this.wiping = false;
-      this.beginRun(replay);
+      if (!this.raceMode) this.beginRun(replay, practice);
     });
   }
 
-  beginRun(replay) {
+  beginRun(replay, practice = false) {
     // Signed in, the server runs the streak and refills missions when the run is submitted.
-    const reward = this.host.profile ? (rollDay(this.profile, utcDay()), null) : startRun(this.profile, utcDay());
-    this.newSim();
+    let reward = null;
+    if (!practice) {
+      if (this.host.profile) rollDay(this.profile, utcDay());
+      else reward = startRun(this.profile, utcDay());
+    }
+    this.newSim(practice ? 2 : undefined, practice ? { practice: true } : undefined);
+    if (practice) {
+      this.practice = new Set();
+      this.input.usedDrag = this.input.usedJump = this.input.usedGrab = false;
+      this.ui.practiceHud(0);
+    }
+    const coached = practice || (AD && !this.profile.seenHow && !RECORD);
+    this.lessonsDone = { jump: !coached, grab: !coached, release: !coached };
     if (reward) {
       const what = reward.flakes ? t('reward.flakes', { n: reward.flakes }) : reward.rider ? t('reward.rider') : t('reward.board');
       this.ui.toast(t('streak.reward', { d: reward.day, r: what }));
       this.audio.play('streak');
     }
     const g = this.profile.ghost;
-    if (g && g.seed === this.sim.seed && g.version === CONFIG.version && g.day === this.profile.day) {
+    if (!practice && g && g.seed === this.sim.seed && g.version === CONFIG.version && g.day === this.profile.day) {
       this.ghost = { sim: new Sim(g.seed), play: new Playback(g.data) };
     }
-    this.bot = this.botOn ? this.makeBot() : null;
+    this.bot = !practice && this.botOn ? this.makeBot() : null;
     // Only runs a person plays count online: never bot, recorded or test runs.
-    this.attempt = this.botOn || RECORD || TEST ? null : this.host.startAttempt();
+    this.attempt = practice || this.botOn || RECORD || TEST ? null : this.host.startAttempt();
     this.state = 'count'; // 3-2-1-GO, then 'play'
     this.countT = 2.4;
     this.countShown = 0;
@@ -448,7 +486,7 @@ class Game {
     this.audio.startRun();
     this.audio.resume();
     this.store.save();
-    track(replay ? 'replay' : 'gameplay_start');
+    if (!practice) track(replay ? 'replay' : 'gameplay_start');
   }
 
   toTitle() {
@@ -1249,6 +1287,13 @@ class Game {
   finish() {
     if (this.raceMode) return this.finishRace();
     if (this.rematch) return this.finishRematch();
+    if (this.practice) {
+      if (this.wiping) return;
+      this.practiceResult = { summary: this.sim.summary(), skills: [...this.practice] };
+      this.showTitle();
+      this.ui.openPanel('practiceResult');
+      return;
+    }
     this.state = 'end';
     this.audio.setRide(false);
     this.endT = 0;
@@ -1313,6 +1358,14 @@ class Game {
     const gy = this.stage.terrain.groundStep(sim.dist);
     const reduced = this.profile.settings.reducedMotion;
     switch (ev.type) {
+      case 'practiceSkill':
+        this.practiceSkill(ev.skill);
+        if (ev.skill === 'dash') {
+          ui.banner(t('ft.complete'), '', 'go', 2.8, 'practice-complete');
+          this.audio.play('win');
+          this.audio.play('crowd', { big: true });
+        }
+        break;
       case 'dash':
         this.audio.play('dash');
         this.haptics.fire('boost');
@@ -1488,6 +1541,18 @@ class Game {
   }
 
   // --- tutorial hints and slow motion --------------------------------------
+  practiceSkill(id) {
+    if (!this.practice || this.practice.has(id)) return;
+    this.practice.add(id);
+    this.ui.practiceHud(this.practice.size);
+    this.ui.toast('✓ ' + t('ft.' + id));
+    const saved = this.store.profile.practiceSkills;
+    if (!saved.includes(id)) {
+      saved.push(id);
+      this.store.save();
+    }
+  }
+
   coach(dt) {
     const sim = this.sim;
     const inp = this.input;
@@ -1498,7 +1563,30 @@ class Game {
       this.lesson = 0;
       return;
     }
-    const steerHint = this.profile.settings.tapSteer ? t('hint.tapSteer') : t('hint.drag');
+    const keyboard = inp.keyboard || (!inp.pointer && this.desktopControls);
+    const steerHint = keyboard ? t('ft.keysSteer') : this.profile.settings.tapSteer ? t('hint.tapSteer') : t('hint.drag');
+    if (this.practice) {
+      const course = sim.practice;
+      this.lesson = 0;
+      let hint = '';
+      let gesture = 'none';
+      if (course.skill === 'carve') {
+        hint = steerHint;
+        gesture = keyboard ? 'none' : 'drag';
+      } else if (course.skill === 'jump' && !sim.air) {
+        const ready = course.jumpCue(sim);
+        hint = t(ready ? (keyboard ? 'ft.keysJump' : 'hint.jump') : 'ft.approach');
+        if (ready) this.lesson = 1;
+      } else if (course.skill === 'grab') {
+        if (sim.air && sim.airKind === 'ramp') {
+          this.lesson = 2;
+          hint = sim.grab ? t(sim.timeToLand() <= 0.32 ? 'hint.release' : 'ft.hold') :
+            sim.grabT > 0 ? '' : t(keyboard ? 'ft.keysGrab' : 'hint.grab');
+        } else hint = t('ft.ramp');
+      } else if (course.skill === 'dash') hint = t('how.dash.h');
+      ui.hint(hint, gesture);
+      return;
+    }
     // The next jumpable in the rider's lane.
     let bar = null;
     const list = sim.course.entities;
@@ -1512,10 +1600,10 @@ class Game {
     }
     const left = sim.timeToLand();
     const bigAir = sim.air && (sim.airKind === 'ramp' || sim.airKind === 'cliff');
-    if (!inp.usedDrag) ui.hint(sim.t > 0.4 ? steerHint : '', 'drag');
-    else if (bar && !inp.usedJump) ui.hint(t('hint.jump'), 'tap');
+    if (bar && !sim.air && !inp.usedJump) ui.hint(t(keyboard ? 'ft.keysJump' : 'hint.jump'), 'tap');
     else if (bigAir && sim.grab && left < 0.34 && !this.lessonsDone.release) ui.hint(t('hint.release'), 'none');
-    else if (bigAir && !sim.grab && !this.lessonsDone.grab && left > 0.4) ui.hint(t('hint.grab'), 'hold');
+    else if (bigAir && !sim.grab && !this.lessonsDone.grab && left > 0.4) ui.hint(t(keyboard ? 'ft.keysGrab' : 'hint.grab'), 'hold');
+    else if (!inp.usedDrag) ui.hint(sim.t > 0.4 ? steerHint : '', 'drag');
     else if (sim.danger > 0.72) ui.hint(t('hint.hurry'), 'none');
     else if (inp.idleSeconds() > CONFIG.ad.hintDelay && !sim.air) ui.hint(steerHint, 'drag');
     else ui.hint('', 'none');
@@ -1524,7 +1612,7 @@ class Game {
     if (!this.lessonsDone.jump && bar && !sim.air && (bar.d0 - sim.dist) / Math.max(1, sim.v) < 0.9) this.lesson = 1;
     if (this.lesson === 1 && (sim.air || !bar)) {
       this.lesson = 0;
-      this.lessonsDone.jump = true;
+      this.lessonsDone.jump = sim.air;
     }
     if (!this.lessonsDone.grab && bigAir && sim.airT > 0.12 && this.lesson === 0 && !sim.grab) {
       this.lesson = 2;
@@ -1594,7 +1682,7 @@ class Game {
       if (this.bot && this.attempt) this.attempt = null; // bot switched on mid-run: this run won't be submitted
       const input = quantise(this.bot && sim.phase === 'ride' ? this.bot.decide(sim) : this.input.consume());
       if (sim.phase === 'ride') {
-        this.recorder.push(input);
+        if (!this.practice) this.recorder.push(input);
         if (this.raceMode) this.raceInput(input);
       }
       sim.step(input);
@@ -1759,7 +1847,7 @@ class Game {
       if (this.countT <= 0) {
         this.state = 'play';
         this.ui.banner(t('hud.go'), '', 'go', 0.9);
-        setTimeout(() => this.state === 'play' && this.ui.zone(t('biome.' + this.sim.biome.id), t(this.raceMode || this.rematch ? 'race.title' : 'title.daily')), 700);
+        if (!this.practice) setTimeout(() => this.state === 'play' && sim === this.sim && this.ui.zone(t('biome.' + sim.biome.id), t(this.raceMode || this.rematch ? 'race.title' : 'title.daily')), 700);
         this.audio.play('go');
         this.hype('go', 3, 'hype', 'horn');
         this.audio.setRide(true);
@@ -1837,7 +1925,7 @@ class Game {
     // World.
     this.perf.mark('world');
     terrain.update(sim.dist);
-    st.blendMood(sim.biome.id, dt, first);
+    st.blendMood(sim.biome.id, dt, first, !!sim.practice);
     this.props.update(sim, this.time);
     // The wall is drawn closer than the simulated gap (60 m of lead reads as
     // about 33 m), so it stays a presence instead of a far-off ridge.

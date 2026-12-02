@@ -589,9 +589,10 @@ export class Props {
     }
   }
 
-  updateScenery(dist, terrain) {
+  updateScenery(dist, terrain, practice) {
     const span = CONFIG.lane.viewDist + 110;
     for (const kind of Object.keys(this.scenery)) {
+      if (practice && (kind === 'sRock' || kind === 'sSerac')) continue;
       const list = this.scenery[kind];
       const use = Math.floor(list.length * this.sceneryShare);
       for (let i = 0; i < use; i++) {
@@ -716,7 +717,7 @@ export class Props {
       this.put('gate', 0, terrain.groundAt(d) - 0.2, -(d - dist), 1, 1, 1, 0);
     }
 
-    this.updateScenery(dist, terrain);
+    this.updateScenery(dist, terrain, sim.practice);
     for (const k of Object.keys(this.sets)) {
       const set = this.sets[k];
       set.mesh.count = set.n;

@@ -21,7 +21,7 @@ import { benchRoute } from './bench.mjs';
 
 // dist/web/ only: the rest of the project (server/.env included) is never served.
 const web = path.resolve(fileURLToPath(new URL('../dist/web/', import.meta.url)));
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mp3': 'audio/mpeg', '.json': 'application/json' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.json': 'application/json' };
 function serveGame(app) {
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();

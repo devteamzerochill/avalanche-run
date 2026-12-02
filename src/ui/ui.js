@@ -1,7 +1,9 @@
 // DOM user interface: title, HUD, panels, pause, end card, toasts.
 // The HUD only touches the DOM when a value changes.
 import { CONFIG, RIDERS, BOARDS, QUICK_CHAT, QUICK_EMOTES, TRAILS } from '../config.js';
+import { showGuideArt } from '../systems/assets.js';
 import { FRAME } from './frame.js';
+import { hasFeatureTour, openFeatureTour } from './feature-tour.js';
 import { t, LANGS, LANG_NAMES } from '../systems/i18n.js';
 import { missionById, nextStreakReward, owns, leaderboard } from '../systems/meta.js';
 import { APP } from '../systems/live.js';
@@ -60,6 +62,13 @@ function raceReason(r) {
   return t('race.reason.' + key);
 }
 
+function rideCause(s) {
+  let key = 'cause.' + s.cause;
+  if (s.cause === 'caught') key += '.' + (s.causeDetail || 'slow');
+  else if (s.causeDetail && t(key + '.' + s.causeDetail) !== key + '.' + s.causeDetail) key += '.' + s.causeDetail;
+  return t(key);
+}
+
 function clockText(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -108,6 +117,7 @@ export class UI {
       e.stopImmediatePropagation();
     }, true);
     press($('playBtn'), () => hooks.play());
+    press($('practiceSkip'), () => hooks.chooseRide(false));
     press($('pauseBtn'), () => hooks.pause());
     press($('resumeBtn'), () => hooks.resume());
     press($('restartBtn'), () => hooks.restart());
@@ -118,6 +128,7 @@ export class UI {
     press($('specLeave'), () => this.hooks.specLeave());
     press($('againBtn'), () => hooks.again());
     press($('endDouble'), () => ($('endDouble').classList.add('hidden'), hooks.adDouble()));
+    press($('endPractice'), () => hooks.chooseRide(true));
     press($('backBtn'), () => hooks.back());
     press($('panelClose'), () => this.closePanel());
     press(this.el.titleCta, () => hooks.cta());
@@ -127,6 +138,7 @@ export class UI {
     press($('tRace'), () => this.openPanel(this.raceIn() ? 'lobby' : 'race'));
     press($('rcGo'), () => {
       const R = this.raceClient();
+      if (!this.hooks.seenRaceGuide() && !this.raceIn()) return this.openPanel('race');
       if (!this.raceSignedIn()) return this.openPanel(this.live() ? 'account' : 'race');
       if (R && R.status === 'online' && R.next && !R.next.in && !(R.balance != null && R.balance < R.next.fee)) return this.hooks.raceCheckIn();
       this.openPanel(this.raceIn() ? 'lobby' : 'race');
@@ -495,6 +507,7 @@ export class UI {
     const done = R.results && R.race && R.results.race === R.race.id;
     const back = game && game.inRace && game.out ?`<button class="btn primary" id="raceBack">${esc(t('race.back'))}</button>` : '';
     if (tab === 'race') {
+      html += `<details class="guide-topic"><summary>${esc(t('race.how.title'))}</summary><p>${esc(t('race.rules'))} ${esc(t('race.autoStart'))}</p></details>`;
       // Out of the race, waiting for the others.
       if (R.race && !done && game && game.out) html += `<div class="race-hero out"><span class="lbl">${esc(t('race.outAt'))}</span><b class="clock">${game.dist} m</b><p data-left>${esc(t('race.waiting', { n: R.left }))}</p></div>`;
       if (R.next) {
@@ -672,7 +685,7 @@ export class UI {
     setTimeout(() => n.remove(), 1500);
   }
 
-  banner(big, small, kind, dur) {
+  banner(big, small, kind, dur, modifier) {
     if (kind !== 'count' && kind !== 'go') {
       this.callout(big || small, (kind || '') + (big ? ' major' : ''));
       return;
@@ -681,6 +694,7 @@ export class UI {
     this.el.bannerBig.textContent = big || '';
     this.el.bannerSmall.textContent = small || '';
     b.className = kind || '';
+    if (modifier) b.classList.add(modifier);
     // "GO!" fills the screen; longer words (WINNER!, ¡GANADOR!) shrink to fit.
     const len = [...(big || '')].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1.5 : 1), 0);
     b.style.setProperty('--fit', (kind === 'go' && len > 3 ? Math.min(120, Math.floor(380 / (len * 0.68))) : 120) + 'px');
@@ -933,6 +947,11 @@ export class UI {
   }
 
   // --- pause / end --------------------------------------------------------
+  practiceHud(count) {
+    $('practiceSkip').classList.toggle('hidden', count == null);
+    if (count != null) $('practiceCount').textContent = count + '/4';
+  }
+
   showPause(on) {
     this.el.pause.classList.toggle('hidden', !on);
   }
@@ -942,10 +961,7 @@ export class UI {
     const s = data.summary;
     const title = CONFIG.ad.endTitle || t(s.outcome === 'timeout' ? 'end.title.timeout' : s.outcome === 'caught' ? 'end.title.caught' : 'end.title.crash');
     $('endTitle').textContent = title;
-    let key = 'cause.' + s.cause;
-    if (s.cause === 'caught') key += '.' + (s.causeDetail || 'slow');
-    else if (s.causeDetail && t(key + '.' + s.causeDetail) !== key + '.' + s.causeDetail) key += '.' + s.causeDetail;
-    $('endCause').textContent = CONFIG.ad.endSub || t(key);
+    $('endCause').textContent = CONFIG.ad.endSub || rideCause(s);
     $('endScore').textContent = '0';
     $('endBest').classList.toggle('hidden', !data.result.newBest);
     // On the website the local CPU rank never shows; online runs show their save status instead.
@@ -1182,8 +1198,81 @@ export class UI {
   }
 
   // --- panels -------------------------------------------------------------
+  rideSlides(body, firstRun) {
+    const slides = ['carve', 'jump', 'grab', 'dash', 'practiceObjective'];
+    const i = this.rideSlide;
+    const key = slides[i];
+    const last = i === slides.length - 1;
+    const tapSteer = this.profile().settings.tapSteer && (key === 'carve' || key === 'jump');
+    body.innerHTML = `<div class="ride-slide-art${last ? ' loop-art' : ''}"><img alt=""><b>${i + 1} / ${slides.length}</b></div>
+      <div class="ride-slide-copy"><h2 tabindex="-1" id="slideTitle">${esc(t('slide.' + key))}</h2><p>${esc(t('slide.' + key + (tapSteer ? '.tapSteer' : '.body')))}</p></div>
+      <div class="ride-slide-dots">${slides.map((slide, index) => `<button aria-label="${index + 1}. ${esc(t('slide.' + slide))}" aria-current="${i === index ? 'step' : 'false'}"></button>`).join('')}</div>
+      <div class="ride-slide-actions"><button class="slide-skip">${esc(t(firstRun ? 'ft.skip' : 'ui.back'))}</button>
+      <button class="btn primary slide-next">${esc(t(last ? 'slide.start' : 'slide.next'))}</button></div>`;
+    showGuideArt(body.querySelector('img'), key);
+    const move = (index) => {
+      this.rideSlide = index;
+      this.rideSlides(body, firstRun);
+      $('slideTitle').focus();
+    };
+    body.querySelectorAll('.ride-slide-dots button').forEach((button, index) => press(button, () => move(index)));
+    press(body.querySelector('.slide-next'), () => last ? this.hooks.chooseRide(true) : move(i + 1));
+    press(body.querySelector('.slide-skip'), () => firstRun ? this.hooks.chooseRide(false) : this.openPanel('how'));
+  }
+
+  howGuide(body, checklist, skillCount) {
+    const topics = [
+      ['how.controls', 'ft.controls'], ['how.jumping', 'how.jump'],
+      ['how.grabs', 'how.grab'], ['how.obstacles', 'how.avoid'],
+      ['ft.score', 'ft.scoreHelp'], ['title.daily', 'how.daily', 'ranks'],
+      ['nav.missions', 'ft.progressHelp', 'missions'], ['nav.riders', 'ft.shopHelp', 'shop'],
+      ['how.multiplayer', 'race.rules', this.raceClient() ? 'race' : null], ['how.skills'],
+    ];
+    const selected = this.guideTopic;
+    const replay = `<button id="practiceGo" class="btn primary">${esc(t('ft.replay'))}</button>`;
+    if (selected == null) {
+      body.innerHTML = `<div class="guide-menu">${topics.map(([title], i) =>
+        `<button data-topic="${i}"><span>${esc(t(title))}</span>${title === 'how.skills' ? `<small>${skillCount}/4</small>` : ''}</button>`).join('')}</div><div class="guide-actions"><button class="btn" id="guideSlides">${esc(t('slide.overview'))}</button>${replay}</div>`;
+      press($('guideSlides'), () => this.openPanel('overview'));
+      for (const button of body.querySelectorAll('[data-topic]')) {
+        press(button, () => {
+          this.guideTopic = Number(button.dataset.topic);
+          this.renderPanel();
+          $('guideHeading').focus();
+        });
+      }
+      return;
+    }
+    const [title, info, destination] = topics[selected];
+    const instruction = { 'how.jumping': 'how.jump.h', 'how.grabs': 'how.grab.h', 'how.obstacles': 'how.avoid.h' }[title];
+    const content = info ? `<p>${esc(t(info))}</p>` : `<ul class="practice-skills">${checklist}</ul>`;
+    const linkLabel = { ranks: 'nav.ranks', missions: 'nav.missions', shop: 'nav.riders', race: 'race.title' };
+    body.innerHTML = `<button id="guideBack" class="guide-back">‹ ${esc(t('how.topics'))}</button>
+      <section class="guide-detail"><h3 id="guideHeading" tabindex="-1">${esc(t(instruction || title))}</h3>${content}</section>` +
+      '<div class="guide-actions">' + (destination ? `<button id="guideOpen" class="btn">${esc(t(linkLabel[destination]))} ›</button>` : '') + replay + '</div>';
+    press($('guideBack'), () => {
+      this.guideTopic = null;
+      this.renderPanel();
+      body.querySelector(`[data-topic="${selected}"]`).focus();
+    });
+    if (destination) press($('guideOpen'), () => {
+      this.closePanel();
+      this.openPanel(destination === 'race' && this.raceIn() ? 'lobby' : destination);
+    });
+  }
+
   openPanel(name) {
+    this.dismissFeatureTour();
     this.panelName = name;
+    if (name === 'how') this.guideTopic = null;
+    const slideshow = name === 'firstRide' || name === 'overview';
+    if (slideshow) this.rideSlide = 0;
+    this.el.title.inert = slideshow;
+    this.el.panel.classList.toggle('ride-slides', slideshow);
+    if (name === 'race' && !this.hooks.seenRaceGuide()) {
+      this.raceTab = 'race';
+      this.hooks.raceGuideSeen();
+    }
     if (name === 'settings') this.settingsTab = 'game'; // always reopens on its Game tab
     if (name === 'ranks' && this.host()) this.hooks.refreshOnline();
     if (name === 'ranks' && this.raceClient()) this.raceClient().requestBoard();
@@ -1193,9 +1282,25 @@ export class UI {
     this.renderPanel();
     this.el.panel.classList.toggle('lobby', name === 'lobby');
     this.el.panel.classList.toggle('shop', name === 'shop');
+    this.el.panel.classList.toggle('how', name === 'how');
     // The lobby's riders and the shop's fox stand behind the panel: no title stack over them.
     if (name === 'lobby' || name === 'shop') this.el.title.classList.add('out');
     this.el.panel.classList.remove('hidden');
+    if (slideshow) $('slideTitle').focus();
+    if (hasFeatureTour(name) && this.hooks.beginFeatureTour(name)) {
+      this.el.title.inert = true;
+      this.featureTour = openFeatureTour(this.el.panel, name, () => {
+        this.dismissFeatureTour();
+        $('panelClose').focus({ preventScroll: true });
+      });
+    }
+  }
+
+  dismissFeatureTour() {
+    if (!this.featureTour) return;
+    this.featureTour.close();
+    this.featureTour = null;
+    this.el.title.inert = false;
   }
 
   // The apps open on sign-in, and it stays until the player signs in (DECISIONS 75).
@@ -1217,6 +1322,8 @@ export class UI {
     if (this.panelName === 'lobby' && !force) return;
     if (this.panelName === 'account' && this.signInGate() && !force) return;
     const was = this.panelName;
+    this.dismissFeatureTour();
+    this.el.title.inert = false;
     this.panelName = '';
     this.shopConfirm = null;
     if (was === 'shop') (this.tryOn = {}), this.hooks.preview();
@@ -1230,19 +1337,36 @@ export class UI {
     const body = this.el.panelBody;
     const name = this.panelName;
     const p = this.profile();
-    const titles = { lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
+    const titles = { firstRide: 'slide.overview', overview: 'slide.overview', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
     // With races on, Ranks has two tabs: today's mountain and the race leaders.
     const raceRanks = name === 'ranks' && !!this.raceClient();
     const ranksTab = raceRanks ? this.ranksTab || 'daily' : 'daily';
     this.el.panelTitle.textContent = t(name === 'ranks' && ranksTab === 'race' ? 'ranks.raceTitle' : titles[name]);
     if (name === 'race') {
       this.racePanel(body);
-    } else if (name === 'how') {
-      const rows = [['steer', '👆'], ['jump', '⤴️'], ['grab', '✊'], ['avoid', '🌲'], ['dash', '⏩'], ['wall', '🌨️'], ['daily', '🗓️']];
-      body.innerHTML =
-        rows.map(([k, ico]) => `<div class="row tight"><div class="ico">${ico}</div><div class="grow"><h3>${esc(t('how.' + k + '.h'))}</h3><p>${esc(t('how.' + k))}</p></div></div>`).join('') +
-        `<button class="btn primary" id="howOk">${esc(t('how.ok'))}</button>`;
-      press($('howOk'), () => this.closePanel());
+    } else if (name === 'firstRide' || name === 'overview') {
+      this.rideSlides(body, name === 'firstRide');
+    } else if (name === 'how' || name === 'practiceResult') {
+      const result = name === 'practiceResult' ? this.hooks.practiceResult() : null;
+      const skills = result ? result.skills : this.hooks.practiceSkills();
+      const checklist = ['carve', 'jump', 'grab', 'dash'].map(id =>
+        `<li>${skills.includes(id) ? '✓' : '○'} ${esc(t('ft.' + id))}</li>`).join('');
+      const action = (id, key, primary) => `<button id="${id}" class="btn${primary ? ' primary' : ''}">${esc(t(key))}</button>`;
+      const note = (key) => `<p class="note">${esc(t(key))}</p>`;
+      if (name === 'how') {
+        this.howGuide(body, checklist, skills.length);
+      } else {
+        const summary = result?.summary;
+        const recap = summary ? `<p class="practice-score"><b>${summary.score} ${esc(t('unit.pts'))}</b> · ${esc(t('end.ridden', { n: summary.distance }))}</p>` +
+          (summary.cause && summary.cause !== 'timeout' ? `<p class="note">${esc(rideCause(summary))}</p>` : '') : '';
+        const steps = ['ride', 'collect', 'customize', 'race'].map(step => `<li>${esc(t('ft.loop.' + step))}</li>`).join('');
+        const objective = `<figure class="practice-objective"><img width="960" height="320" alt=""><figcaption><ol>${steps}</ol></figcaption></figure>`;
+        body.innerHTML = objective + recap + note('ft.intro') + `<ul class="practice-skills">${checklist}</ul>` +
+          action('practiceGo', 'ft.replay', false) + action('practiceSolo', 'title.solo', true);
+        showGuideArt(body.querySelector('.practice-objective img'), 'practiceObjective');
+        press($('practiceSolo'), () => this.hooks.chooseRide(false));
+      }
+      press($('practiceGo'), () => this.hooks.chooseRide(true));
     } else if (name === 'missions') {
       const M = CONFIG.meta;
       const next = nextStreakReward(p);
@@ -1425,6 +1549,7 @@ export class UI {
       });
     }
     if (raceRanks) this.ranksTabs(body);
+    this.featureTour?.refresh();
     // Rows slide in once per opening. A re-render when data arrives (the live
     // board, race leaders) carries on from where the slide-in has got to
     // instead of starting it again (style.css: --since).

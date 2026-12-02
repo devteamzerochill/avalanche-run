@@ -1,5 +1,4 @@
-// Persistence. One JSON blob in localStorage; survives private mode and
-// blocked storage by falling back to memory.
+// The profile and device-wide tutorial markers fall back to memory if storage is blocked.
 import { MISSIONS } from '../config.js';
 
 const KEY = 'avalanche-run-2';
@@ -24,6 +23,9 @@ export function defaultProfile() {
     runsToday: [], // [{score, time}]
     ghost: null, // {day, seed, version, score, data}
     seenHow: false,
+    seenRideIntro: false,
+    practiceSkills: [],
+    seenRaceGuide: false,
     settings: {
       music: 0.6, // 0..1 of the configured music volume
       sfx: 0.8,
@@ -54,6 +56,7 @@ export class Store {
       this.storage = null;
     }
     this.profile = this.load();
+    this.seenFeatureTours = new Set(Array.isArray(this.profile.seenFeatureTours) ? this.profile.seenFeatureTours : []);
   }
 
   load() {
@@ -66,6 +69,8 @@ export class Store {
     }
     if (raw && typeof raw === 'object') {
       Object.assign(base, raw);
+      if (raw.seenRideIntro === undefined) base.seenRideIntro = !!(raw.firstRideChosen || raw.seenHow || raw.totals?.runs || raw.best);
+      if (!Array.isArray(base.practiceSkills)) base.practiceSkills = [];
       base.settings = Object.assign(defaultProfile().settings, raw.settings || {});
       base.totals = Object.assign(defaultProfile().totals, raw.totals || {});
       if (!base.missions || !Array.isArray(base.missions.active)) base.missions = { active: [], next: 0 };
@@ -75,6 +80,18 @@ export class Store {
       base.missions.next++;
     }
     return base;
+  }
+
+  beginFeatureTour(name) {
+    const key = this.key + ':tour:' + name;
+    let seen = this.seenFeatureTours.has(name);
+    try {
+      // A save from an older tab must never overwrite another tab's first opening.
+      if (this.storage?.getItem(key)) seen = true;
+      else this.storage?.setItem(key, '1');
+    } catch { /* keep the visit in memory if storage is unavailable */ }
+    this.seenFeatureTours.add(name);
+    return !seen;
   }
 
   save() {

@@ -262,7 +262,7 @@ export class Stage {
   }
 
   // Ease the current mood towards a biome's mood (rate per second).
-  blendMood(biomeId, dt, instant) {
+  blendMood(biomeId, dt, instant, practice = false) {
     const target = this.moodFor(biomeId);
     const m = this.mood;
     const k = instant ? 1 : 1 - Math.exp(-dt * 0.9);
@@ -271,6 +271,11 @@ export class Stage {
       if (tv && tv.isColor) m[key].lerp(tv, k);
       else if (tv && tv.isVector3) m[key].lerp(tv, k).normalize();
       else m[key] += (tv - m[key]) * k;
+    }
+    // Keep new exercises hidden in the same mist as the snow and piste markers.
+    if (practice) {
+      m.fogNear = CONFIG.practice.fogNear;
+      m.fogFar = CONFIG.practice.fogFar;
     }
     this.applyMood();
   }

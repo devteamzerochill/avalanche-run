@@ -1,0 +1,18 @@
+{
+  "name": "avalanche-run-ftue-storybook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prestorybook": "npm --prefix .. run build",
+    "prebuild": "npm --prefix .. run build",
+    "storybook": "storybook dev --port 6016 --host 127.0.0.1 --no-open --disable-telemetry",
+    "build": "storybook build --disable-telemetry"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "10.6.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "10.6.7",
+    "vite": "7.3.8"
+  }
+}
