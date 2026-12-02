@@ -2,7 +2,7 @@
   --font:"Avenir Next","Segoe UI","Roboto","Helvetica Neue","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#0c1c35;color:#fff;font-family:var(--font);
-  -webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+  -webkit-user-select:none;user-select:none;overscroll-behavior:none}
 #app{position:fixed;inset:0;overflow:hidden;overflow:clip}
 #game,#game canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #speedfx,#frost,#flash{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -122,7 +122,7 @@ body.tapsteer #jumpBtn{display:block}
 .card.small{width:min(300px,100%);padding:20px;gap:10px;text-align:center}
 .card h2{margin:0;font-size:calc(22px*var(--s));font-weight:900;letter-spacing:1px}
 .card-head{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 10px 20px}
-.card-body{padding:10px 16px 18px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:10px}
+.card-body{padding:10px 16px 18px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y pinch-zoom;display:flex;flex-direction:column;gap:10px}
 .row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:rgba(255,255,255,.07);text-align:left}
 .row h3{margin:0 0 2px;font-size:calc(14px*var(--s));font-weight:900;letter-spacing:.5px;color:var(--accent)}
 .row p{margin:0;font-size:calc(13px*var(--s));line-height:1.35;opacity:.92}
@@ -188,7 +188,7 @@ body.tapsteer #jumpBtn{display:block}
 .streak div b{display:block;font-size:calc(13px*var(--s))}
 
 /* ---------- end card ---------- */
-.end-card{padding:18px 16px 14px;gap:8px;text-align:center;overflow-y:auto;touch-action:pan-y}
+.end-card{padding:18px 16px 14px;gap:8px;text-align:center;overflow-y:auto;touch-action:pan-y pinch-zoom}
 .end-card h2{font-size:calc(30px*var(--s));font-style:italic}
 #endCause{margin:0;font-size:calc(13.5px*var(--s));line-height:1.4;padding:10px 12px;border-radius:12px;background:rgba(255,77,94,.16);border-left:4px solid var(--danger);text-align:left}
 .end-score b{font-size:calc(58px*var(--s));font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
@@ -930,14 +930,14 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 #panel.shop{align-items:flex-end;background:linear-gradient(to bottom,transparent 40%,rgba(8,18,36,.4));backdrop-filter:none;-webkit-backdrop-filter:none;touch-action:none}
 #panel.shop .card{max-height:61%}
 #panel.shop .card-head{padding:10px 14px 4px 18px}
-/* No scrolling: the buy bar must never scroll away, so every tab fits (7 items at most: two rows of four). */
-#panel.shop .card-body{padding:4px 14px 12px;gap:8px;overflow:hidden}
+/* The catalog scrolls when space is tight; the panel heading stays in reach. */
+#panel.shop .card-body{padding:4px 14px 12px;gap:8px;overflow-y:auto;overscroll-behavior:contain}
 #panel.shop .card h2{font-size:calc(18px*var(--s));white-space:nowrap}
-#panel.shop .grid{grid-template-columns:repeat(4,1fr);gap:6px}
-#panel.shop .item{padding:5px 4px;gap:2px;cursor:pointer}
+#panel.shop .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#panel.shop .item{min-width:0;padding:5px 4px;gap:2px;cursor:pointer}
 #panel.shop .swatch{height:44px}
 #panel.shop .tabs button{padding:7px}
-#panel.shop .note{font-size:calc(10px*var(--s));margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#panel.shop .note{font-size:max(12px,calc(12px*var(--s)));margin:0 2px;line-height:1.35}
 #panel.shop .item small{font-size:calc(11px*var(--s));font-weight:800;opacity:.75;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 #panel.shop .item.try{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .try-bar{display:flex;align-items:center;gap:10px}
@@ -1034,3 +1034,26 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 .tour-tip button{min-height:36px;padding:6px 12px;font-size:14px;font-weight:800}
 .tour-skip{text-decoration:underline}
 .tour-next{border-radius:9px;background:var(--reward);color:#13223b}
+
+/* A dark outer edge keeps the focus ring visible on both snow and dark panels. */
+#app :is(button,a,input,select,summary):focus-visible{outline:3px solid white;outline-offset:1px;box-shadow:0 0 0 6px #142239}
+#app .card-body :is(button,a,input,select,summary){scroll-margin-block:7px}
+#panel.shop .card-body>*{flex-shrink:0}
+#panel.shop .item strong{max-width:100%;overflow-wrap:anywhere}
+#panel.shop .item small{white-space:normal;line-height:1.2}
+#panel.shop .tabs button{min-width:0;overflow-wrap:anywhere}
+.set input[type=range]{min-height:28px}
+.end-btns .btn{min-width:0;white-space:normal;line-height:1.15}
+@media (max-height:540px){
+  #panel.shop .card{max-height:80%}
+  #panel.shop .card-body{gap:6px}
+  #panel.shop .swatch{height:36px}
+}
+body.reduced #app :is(.card,.card-body>*,.end-head h2,.end-btns .btn,.nav,.tag,.logo,.try-bar,.ride-slide-copy){animation:none}
+
+#raceDetails{color:inherit;padding:0;border-radius:6px;font:inherit;min-height:24px}
+.set label small{font-variant-numeric:tabular-nums;font-size:.9em;white-space:nowrap}
+
+#panel.shop .card-body:has(.try-bar){scroll-padding-top:calc(52px*var(--s))}
+#panel.shop:not(.touring) .try-bar{position:sticky;top:0;z-index:1;border-radius:10px;background:var(--ink);padding-left:8px}
+#panel.shop .try-bar .btn{max-width:65%;white-space:normal;line-height:1.2}

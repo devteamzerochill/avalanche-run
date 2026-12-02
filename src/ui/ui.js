@@ -4,7 +4,7 @@ import { CONFIG, RIDERS, BOARDS, QUICK_CHAT, QUICK_EMOTES, TRAILS } from '../con
 import { showGuideArt } from '../systems/assets.js';
 import { FRAME } from './frame.js';
 import { hasFeatureTour, openFeatureTour } from './feature-tour.js';
-import { t, LANGS, LANG_NAMES } from '../systems/i18n.js';
+import { t, getLang, LANGS, LANG_NAMES } from '../systems/i18n.js';
 import { missionById, nextStreakReward, owns, leaderboard } from '../systems/meta.js';
 import { APP } from '../systems/live.js';
 import { privacy } from '../systems/privacy.js';
@@ -13,21 +13,12 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function press(el, fn) {
-  // Fire on pointerup for speed, fall back to click (keyboard, assistive tech).
-  // Then let go of focus: a button that keeps it is clicked again by Enter or
-  // Space even once hidden, which restarted runs mid-ride from PLAY.
-  let last = 0;
+  // The browser cancels a click when a tap becomes a scroll. Keep keyboard
+  // focus on the control so players can continue through the menu with Tab.
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
-  el.addEventListener('pointerup', (e) => {
-    e.stopPropagation();
-    last = performance.now();
-    fn(e);
-    el.blur();
-  });
   el.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (performance.now() - last > 500) fn(e);
-    el.blur();
+    fn(e);
   });
 }
 
@@ -110,12 +101,28 @@ export class UI {
     for (let i = 0; i < 34; i++) this.gusts.push({ a: Math.random() * 6.28, r: Math.random(), l: 0.12 + Math.random() * 0.16 });
     this.bannerUntil = 0;
 
-    // While an API call is in flight, keys don't reach the game or the menus.
+    // While an API call is in flight, only an overlaid privacy prompt accepts input.
     window.addEventListener('keydown', (e) => {
+      if (this.answer) {
+        if (['Escape', 'p'].includes(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); }
+        return;
+      }
       if (!this.busyKey) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     }, true);
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || !this.modal || event.defaultPrevented) return;
+      const controls = [...this.modal.querySelectorAll('button:not(:disabled), input:not(:disabled), select, a[href], summary')].filter(
+        el => !el.closest('[inert]') && el.getClientRects().length && getComputedStyle(el).visibility === 'visible'
+      );
+      const first = controls[0], last = controls[controls.length - 1];
+      const active = document.activeElement;
+      if (!controls.includes(active) || active === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    });
     press($('playBtn'), () => hooks.play());
     press($('practiceSkip'), () => hooks.chooseRide(false));
     press($('pauseBtn'), () => hooks.pause());
@@ -135,7 +142,9 @@ export class UI {
     press(this.el.endCta, () => hooks.cta());
     press($('tAccount'), () => this.openPanel('account'));
     // The card opens the race panel; its button does the one thing that matters now.
-    press($('tRace'), () => this.openPanel(this.raceIn() ? 'lobby' : 'race'));
+    const openRace = () => this.openPanel(this.raceIn() ? 'lobby' : 'race');
+    press($('tRace'), openRace);
+    press($('raceDetails'), openRace);
     press($('rcGo'), () => {
       const R = this.raceClient();
       if (!this.hooks.seenRaceGuide() && !this.raceIn()) return this.openPanel('race');
@@ -161,6 +170,16 @@ export class UI {
     jb.addEventListener('pointerup', up);
     jb.addEventListener('pointercancel', up);
     jb.addEventListener('pointerleave', up);
+    jb.addEventListener('keydown', (e) => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) hooks.jumpDown();
+    });
+    jb.addEventListener('keyup', (e) => {
+      if (e.key === ' ' || e.key === 'Enter') hooks.jumpUp();
+    });
+    jb.addEventListener('blur', () => hooks.jumpUp());
   }
 
   profile() {
@@ -174,6 +193,8 @@ export class UI {
   }
 
   relabel() {
+    document.documentElement.lang = getLang();
+    for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t(el.dataset.label));
     document.querySelectorAll('[data-i18n]').forEach((n) => {
       n.textContent = t(n.getAttribute('data-i18n'));
     });
@@ -282,6 +303,7 @@ export class UI {
     if (live) {
       el.textContent = live.session ? '👤' : '🔑 ' + t('acct.chip');
       el.title = live.session ? t('acct.as', { e: live.email }) : t(APP ? 'acct.chip' : 'acct.signInToSave');
+      el.setAttribute('aria-label', el.title);
       el.classList.toggle('in', !!live.session);
     }
   }
@@ -348,7 +370,10 @@ export class UI {
 
   // The spectating bar: null hides it; { over } once nobody is left to watch.
   spectate(s) {
-    $('spec').classList.toggle('hidden', !s);
+    if ($('spec').classList.contains('hidden') === !!s) {
+      $('spec').classList.toggle('hidden', !s);
+      this.syncLayers();
+    }
     if (!s) return (this.cache.spec = null);
     const name = s.over ? t('spec.none') : s.name;
     const line = s.over ? '' : t('spec.place', { p: s.place, d: s.dist });
@@ -633,8 +658,21 @@ export class UI {
     }
   }
 
+  // Only the frontmost surface accepts input. Settings can sit over Pause,
+  // and a system prompt can sit over either one.
+  syncLayers() {
+    const surfaces = ['ask', 'busy', 'panel', 'pause', 'end', 'spec', 'hud', 'title'];
+    const modal = surfaces.slice(0, 5).map($).find(el => !el.classList.contains('hidden'));
+    for (const id of surfaces) {
+      const el = $(id);
+      el.inert = !!(modal && modal !== el) || el.matches('.hidden, .out, .off');
+    }
+    this.modal = modal;
+  }
+
   showTitle(on) {
     this.el.title.classList.toggle('out', !on || this.panelName === 'lobby' || this.panelName === 'shop');
+    this.syncLayers();
     if (on) this.refreshTitle();
     if (on) this.requireSignIn();
   }
@@ -642,6 +680,7 @@ export class UI {
   // --- HUD --------------------------------------------------------------
   showHud(on) {
     this.el.hud.classList.toggle('off', !on);
+    this.syncLayers();
   }
 
   hud(score, flakes, kmh, danger, combo, comboLeft) {
@@ -912,20 +951,28 @@ export class UI {
     $('askYes').textContent = t(consent ? 'privacy.accept' : 'privacy.continue');
     $('askNo').textContent = t('privacy.decline');
     $('askNo').classList.toggle('hidden', !consent);
+    const previousFocus = document.activeElement;
     $('ask').classList.remove('hidden');
+    this.syncLayers();
+    $(consent ? 'askNo' : 'askYes').focus();
     return new Promise((resolve) => {
       this.answer = (yes) => {
         this.answer = null;
         $('ask').classList.add('hidden');
+        this.syncLayers();
+        previousFocus.focus({ preventScroll: true });
         resolve(yes);
       };
     });
   }
 
   busy(key, text) {
+    if (!this.busyKey) this.beforeBusy = document.activeElement;
     this.busyKey = key;
     $('busyText').textContent = text || t('ui.loading');
     $('busy').classList.remove('hidden');
+    this.syncLayers();
+    $('busy').focus({ preventScroll: true });
     clearTimeout(this.busyTimer);
     this.busyTimer = setTimeout(() => this.done(key), 15000);
   }
@@ -936,6 +983,8 @@ export class UI {
     this.busyKey = null;
     clearTimeout(this.busyTimer);
     $('busy').classList.add('hidden');
+    this.syncLayers();
+    this.beforeBusy?.focus({ preventScroll: true });
   }
 
   toast(text) {
@@ -954,6 +1003,8 @@ export class UI {
 
   showPause(on) {
     this.el.pause.classList.toggle('hidden', !on);
+    this.syncLayers();
+    if (on) $('resumeBtn').focus({ preventScroll: true });
   }
 
   // data: {summary, result, profile}
@@ -981,6 +1032,8 @@ export class UI {
     $('endDouble').classList.add('hidden');
     this.el.end.classList.remove('hidden');
     this.endShown = true;
+    this.syncLayers();
+    $('endTitle').focus({ preventScroll: true });
     this.offerDouble();
     if (document.hidden) $('endScore').textContent = String(s.score);
     else setTimeout(() => this.endShown && this.countUp($('endScore'), s.score, 900), 300);
@@ -1043,6 +1096,7 @@ export class UI {
   hideEnd() {
     this.el.end.classList.add('hidden');
     this.endShown = false;
+    this.syncLayers();
   }
 
   missionRow(m, fresh) {
@@ -1087,7 +1141,7 @@ export class UI {
       `<div class="shop-wallet">${shards != null ? `<div class="chip gold shards">💎 <b>${shards}</b></div>` : `<p class="note">${esc(t('store.signIn'))}</p>`}</div>` +
       (S.packsOn
         ? `<div class="grid packs">` +
-          S.packs.map((it) => `<div class="item gem" data-store="${it.id}"><div class="swatch"><span class="pack-ico">💎</span></div><strong>${it.shards.toLocaleString()}</strong><small>${esc(store.price(it.id))}</small></div>`).join('') +
+          S.packs.map((it) => `<button type="button" class="item gem" data-store="${it.id}"><span class="swatch"><span class="pack-ico">💎</span></span><strong>${it.shards.toLocaleString()}</strong><small>${esc(store.price(it.id))}</small></button>`).join('') +
           `</div>`
         : '') +
       `<div class="row no-ads"><div class="ico">🚫</div><div class="grow"><h3>${esc(t('store.noAds'))}</h3><p>${esc(t('store.noAdsText'))}</p></div><div class="no-ads-btns"><button class="btn restore" id="storeRestore">${esc(t('store.restore'))}</button>${noAds}</div></div>` +
@@ -1120,7 +1174,7 @@ export class UI {
       `<form id="acctForm" class="acct-form" autocomplete="on">` +
       `<label>${esc(t('acct.email'))}<input id="acctEmail" type="email" autocomplete="username" required></label>` +
       `<label>${esc(t('acct.password'))}<input id="acctPass" type="password" autocomplete="current-password" required></label>` +
-      `<p id="acctErr" class="note err"></p>` +
+      `<p id="acctErr" role="alert" class="note err"></p>` +
       `<button class="btn primary" type="submit" id="acctGo">${esc(t('acct.signIn'))}</button></form>` +
       join;
     if ($('acctJoin')) $('acctJoin').addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -1262,12 +1316,12 @@ export class UI {
   }
 
   openPanel(name) {
+    if (!this.panelName) this.panelOpener = document.activeElement;
     this.dismissFeatureTour();
     this.panelName = name;
     if (name === 'how') this.guideTopic = null;
     const slideshow = name === 'firstRide' || name === 'overview';
     if (slideshow) this.rideSlide = 0;
-    this.el.title.inert = slideshow;
     this.el.panel.classList.toggle('ride-slides', slideshow);
     if (name === 'race' && !this.hooks.seenRaceGuide()) {
       this.raceTab = 'race';
@@ -1286,9 +1340,9 @@ export class UI {
     // The lobby's riders and the shop's fox stand behind the panel: no title stack over them.
     if (name === 'lobby' || name === 'shop') this.el.title.classList.add('out');
     this.el.panel.classList.remove('hidden');
-    if (slideshow) $('slideTitle').focus();
+    this.syncLayers();
+    (slideshow ? $('slideTitle') : this.el.panelTitle).focus({ preventScroll: true });
     if (hasFeatureTour(name) && this.hooks.beginFeatureTour(name)) {
-      this.el.title.inert = true;
       this.featureTour = openFeatureTour(this.el.panel, name, () => {
         this.dismissFeatureTour();
         $('panelClose').focus({ preventScroll: true });
@@ -1300,7 +1354,6 @@ export class UI {
     if (!this.featureTour) return;
     this.featureTour.close();
     this.featureTour = null;
-    this.el.title.inert = false;
   }
 
   // The apps open on sign-in, and it stays until the player signs in (DECISIONS 75).
@@ -1323,19 +1376,25 @@ export class UI {
     if (this.panelName === 'account' && this.signInGate() && !force) return;
     const was = this.panelName;
     this.dismissFeatureTour();
-    this.el.title.inert = false;
     this.panelName = '';
     this.shopConfirm = null;
     if (was === 'shop') (this.tryOn = {}), this.hooks.preview();
     this.el.panel.classList.add('hidden');
     this.hooks.tap('panelClose');
+    this.syncLayers();
+    const opener = this.panelOpener;
     this.hooks.panelClosed(was);
+    if (!this.panelName) opener?.focus({ preventScroll: true });
     this.refreshTitle();
   }
 
   renderPanel() {
     const body = this.el.panelBody;
     const name = this.panelName;
+    const focused = document.activeElement;
+    const key = body.contains(focused) && Object.keys(focused.dataset)[0];
+    const focusSelector = body.contains(focused) && (focused.id ? '#' + CSS.escape(focused.id) :
+      key && '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]');
     const p = this.profile();
     const titles = { firstRide: 'slide.overview', overview: 'slide.overview', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
     // With races on, Ranks has two tabs: today's mountain and the race leaders.
@@ -1410,6 +1469,7 @@ export class UI {
           `<h3>${esc(t('shop.confirm', { item: t(type + '.' + ask.id) }))}</h3><div class="cost">${cost}</div>` +
           `<p class="note">${esc(t(ask.shards ? 'shop.confirmShards' : 'shop.confirmFlakes', { n: ask.shards || ask.cost }))}</p>` +
           `<div class="btns"><button class="btn" id="buyNo">${esc(t('shop.cancel'))}</button><button class="btn primary" id="buyYes">${esc(t('shop.buy'))}</button></div></div>`;
+        if (focusSelector) $('buyNo').focus({ preventScroll: true });
         press($('buyNo'), () => {
           this.shopConfirm = null;
           this.hooks.tap('toggle');
@@ -1427,18 +1487,23 @@ export class UI {
       // the panel; the bar under the fox holds what can be done with it.
       const pick = list.find((it) => it.id === (this.tryOn[type] || current)) || list[0];
       const have = (it) => it.id === 'none' || owns(p, type, it.id);
+      const buyButton = (balance, price, currency) => {
+        const short = price - balance;
+        const label = short > 0 ? t('shop.needMore', { n: short, currency }) : t('shop.buy') + ' ' + currency + ' ' + price;
+        return `<button class="btn buy ${pick.shards ? 'gem' : ''}" data-buy="${pick.id}" ${short > 0 ? 'disabled' : ''}>${esc(label)}</button>`;
+      };
       let act;
       if (pick.id === current) act = `<button class="btn" disabled>${esc(t('shop.inUse'))}</button>`;
       else if (have(pick)) act = `<button class="btn primary" data-use="${pick.id}">${esc(t(pick.id === 'none' ? 'shop.off' : 'shop.use'))}</button>`;
-      else if (pick.shards) act = shards == null ? `<button class="btn" disabled>💎 ${pick.shards} · ${esc(t('shop.signIn'))}</button>` : `<button class="btn buy gem" data-buy="${pick.id}" ${shards < pick.shards ? 'disabled' : ''}>${esc(t('shop.buy'))} 💎 ${pick.shards}</button>`;
+      else if (pick.shards) act = shards == null ? `<button class="btn" disabled>💎 ${pick.shards} · ${esc(t('shop.signIn'))}</button>` : buyButton(shards, pick.shards, '💎');
       else if (pick.cost < 0) act = `<button class="btn" disabled>${esc(t('shop.streak', { n: streakDay(pick.id) || 7 }))}</button>`;
-      else act = `<button class="btn buy" data-buy="${pick.id}" ${p.flakes < pick.cost ? 'disabled' : ''}>${esc(t('shop.buy'))} ❄ ${pick.cost}</button>`;
+      else act = buyButton(p.flakes, pick.cost, '❄');
       const tag = (it) => (it.id === current ? '✓ ' + t('shop.inUse') : have(it) ? t('shop.owned') : it.shards ? '💎 ' + it.shards : it.cost < 0 ? t('shop.streak', { n: streakDay(it.id) || 7 }) : '❄ ' + it.cost);
       body.innerHTML =
         `<div class="try-bar"><b>${esc(t(type + '.' + pick.id))}</b>${act}</div>` +
         this.shopTabs(type) +
         `<div class="shop-wallet"><div class="chip gold">❄ <b>${p.flakes}</b></div>${shards != null ? `<div class="chip gold shards">💎 <b>${shards}</b></div>` : ''}</div><div class="grid">` +
-        list.map((it) => `<div class="item ${it.id === current ? 'sel' : ''} ${it.id === pick.id ? 'try' : ''} ${it.shards ? 'gem' : ''}" data-pick="${it.id}"><div class="swatch">${sw(it)}</div><strong>${esc(t(type + '.' + it.id))}</strong><small>${esc(tag(it))}</small></div>`).join('') +
+        list.map((it) => `<button type="button" aria-pressed="${it.id === pick.id}" class="item ${it.id === current ? 'sel' : ''} ${it.id === pick.id ? 'try' : ''} ${it.shards ? 'gem' : ''}" data-pick="${it.id}"><span class="swatch">${sw(it)}</span><strong>${esc(t(type + '.' + it.id))}</strong><small>${esc(tag(it))}</small></button>`).join('') +
         `</div><p class="note">${esc(t(type === 'trail' || list.some((it) => it.shards) ? 'shop.shardsNote' : 'shop.cosmetic'))}</p>`;
       body.querySelectorAll('[data-pick]').forEach((b) =>
         press(b, () => {
@@ -1484,9 +1549,9 @@ export class UI {
           .join('') + `<p class="note">${esc(t('ranks.note'))}</p>`;
     } else if (name === 'settings') {
       const st = p.settings;
-      const sw = (key) => `<div class="set"><span>${esc(t('settings.' + key))}</span><button class="switch ${st[key] ? 'on' : ''}" data-sw="${key}" role="switch" aria-checked="${!!st[key]}"></button></div>`;
-      const range = (key, max) => `<div class="set"><span>${esc(t('settings.' + key))}</span><input type="range" min="0" max="${max}" step="0.05" value="${st[key]}" data-range="${key}"></div>`;
-      const sel = (key, opts) => `<div class="set"><span>${esc(t('settings.' + key))}</span><select data-sel="${key}">${opts.map(([v, label]) => `<option value="${v}" ${st[key] === v ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`;
+      const sw = (key) => `<div class="set"><span>${esc(t('settings.' + key))}</span><button class="switch ${st[key] ? 'on' : ''}" data-sw="${key}" aria-label="${esc(t('settings.' + key))}" role="switch" aria-checked="${!!st[key]}"></button></div>`;
+      const range = (key, max) => `<div class="set"><label for="range-${key}">${esc(t('settings.' + key))} <small>${Math.round(st[key] * 100)}%</small></label><input id="range-${key}" aria-valuetext="${Math.round(st[key] * 100)}%" type="range" min="0" max="${max}" step="0.05" value="${st[key]}" aria-label="${esc(t('settings.' + key))}" data-range="${key}"></div>`;
+      const sel = (key, opts) => `<div class="set"><span>${esc(t('settings.' + key))}</span><select aria-label="${esc(t('settings.' + key))}" data-sel="${key}">${opts.map(([v, label]) => `<option value="${v}" ${st[key] === v ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`;
       // The apps add a Privacy tab (DECISIONS 92, as in Bramble Bay).
       const ads = this.hooks.ads && this.hooks.ads();
       const privacyTab = !!(ads && ads.available);
@@ -1499,7 +1564,7 @@ export class UI {
         body.innerHTML =
           tabs +
           row(t('privacy.choices'), `<button class="btn" id="privChoices">${esc(t('privacy.change'))}</button>`) +
-          row(t('privacy.doNotSell'), `<button class="switch ${privacy.doNotSell ? 'on' : ''}" id="privSell" role="switch" aria-checked="${!!privacy.doNotSell}"></button>`) +
+          row(t('privacy.doNotSell'), `<button class="switch ${privacy.doNotSell ? 'on' : ''}" id="privSell" aria-label="${esc(t('privacy.doNotSell'))}" role="switch" aria-checked="${!!privacy.doNotSell}"></button>`) +
           row(t('privacy.policy'), link(CONFIG.privacy.policy)) +
           // Only while signed in: there is no account to delete otherwise.
           (signedIn ? row(t('privacy.delete'), link(CONFIG.privacy.deleteAccount)) + `<p class="note">${esc(t('privacy.deleteNote'))}</p>` : '');
@@ -1541,7 +1606,12 @@ export class UI {
       );
       body.querySelectorAll('[data-range]').forEach((r) => {
         r.addEventListener('pointerdown', (e) => e.stopPropagation());
-        r.addEventListener('input', () => this.hooks.setting(r.getAttribute('data-range'), +r.value));
+        r.addEventListener('input', () => {
+          const percent = Math.round(+r.value * 100) + '%';
+          r.labels[0].querySelector('small').textContent = percent;
+          r.setAttribute('aria-valuetext', percent);
+          this.hooks.setting(r.dataset.range, +r.value);
+        });
       });
       body.querySelectorAll('[data-sel]').forEach((r) => {
         r.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -1549,6 +1619,11 @@ export class UI {
       });
     }
     if (raceRanks) this.ranksTabs(body);
+    for (const tab of body.querySelectorAll('[data-tab], [data-rtab]')) tab.setAttribute('aria-pressed', tab.classList.contains('on'));
+    if (focusSelector && !focused.isConnected) {
+      const next = body.querySelector(focusSelector) || body.querySelector('[data-pick][aria-pressed="true"]') || this.el.panelTitle;
+      next.focus({ preventScroll: true });
+    }
     this.featureTour?.refresh();
     // Rows slide in once per opening. A re-render when data arrives (the live
     // board, race leaders) carries on from where the slide-in has got to

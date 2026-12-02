@@ -2,6 +2,9 @@
 // back to English, then to the key itself.
 
 const en = {
+  'ui.pause': 'Pause',
+  'spec.previous': 'Previous rider',
+  'spec.next': 'Next rider',
   'tour.skip': "Skip tour",
   'tour.done': "Got it",
   'tour.goal.title': "Read your mission",
@@ -292,7 +295,8 @@ const en = {
   'ranks.emptyRace': 'No races finished yet. Win the first one!',
   'ranks.raceNote': '{n} riders · ranked by wins, then Shards won',
   'ranks.cpu': 'CPU',
-  'ranks.note': 'CPU riders are local stand-ins. Online ranks, tournaments and Proof of Play plug in here.',
+  'shop.needMore': 'Need {n} more {currency}',
+  'ranks.note': 'Ride Solo to place on today’s board. CPU marks computer riders.',
   'acct.title': 'ZERO CHILL ACCOUNT',
   'race.title': 'MULTIPLAYER RACE',
   'race.introSub': '{n} riders · pot 💎 {pot}',
@@ -456,6 +460,9 @@ const en = {
 };
 
 const es = {
+  'ui.pause': 'Pausar',
+  'spec.previous': 'Rider anterior',
+  'spec.next': 'Siguiente rider',
   'tour.skip': "Omitir guía",
   'tour.done': "Entendido",
   'tour.goal.title': "Lee tu misión",
@@ -746,7 +753,8 @@ const es = {
   'ranks.emptyRace': 'Aún no ha terminado ninguna carrera. ¡Gana la primera!',
   'ranks.raceNote': '{n} corredores · por victorias, luego Shards ganados',
   'ranks.cpu': 'CPU',
-  'ranks.note': 'Los riders CPU son rivales locales. Aquí se conectarán el ranking online, los torneos y Proof of Play.',
+  'shop.needMore': 'Faltan {n} {currency}',
+  'ranks.note': 'Juega en Solo para entrar en la clasificación de hoy. CPU indica un rival controlado por el juego.',
   'acct.title': 'CUENTA ZERO CHILL',
   'race.title': 'CARRERA MULTIJUGADOR',
   'race.introSub': '{n} corredores · bote 💎 {pot}',
@@ -910,6 +918,9 @@ const es = {
 };
 
 const zh = {
+  'ui.pause': '暂停',
+  'spec.previous': '上一位选手',
+  'spec.next': '下一位选手',
   'tour.skip': "跳过引导",
   'tour.done': "知道了",
   'tour.goal.title': "查看任务",
@@ -1200,7 +1211,8 @@ const zh = {
   'ranks.emptyRace': '还没有完成的比赛，赢下第一场吧！',
   'ranks.raceNote': '{n} 名选手 · 按胜场排序，其次按赢得的 Shards',
   'ranks.cpu': '电脑',
-  'ranks.note': '电脑滑手是本地替身。在线排行、锦标赛和 Proof of Play 将接入这里。',
+  'shop.needMore': '还差 {n} {currency}',
+  'ranks.note': '进行单人滑行即可进入今日排行榜。CPU 表示电脑选手。',
   'acct.title': 'ZERO CHILL 账号',
   'race.title': '多人赛',
   'race.introSub': '{n} 名选手 · 奖池 💎 {pot}',
