@@ -40,6 +40,13 @@ export const CONFIG = {
   version: 4, // bump when sim or generator behaviour changes (invalidates ghosts)
   tick: 1 / 60,
 
+  practice: {
+    approachDistance: 120, // metres to a new exercise
+    retryDistance: 85, // just beyond the practice fog, even for a dash pad's near edge
+    fogNear: 40,
+    fogFar: 75,
+  },
+
   lane: {
     halfWidth: 7.2, // (P) rideable half-width, m
     pisteHalf: 9.0, // (P) groomed half-width, m

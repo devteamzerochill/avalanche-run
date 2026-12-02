@@ -56,7 +56,11 @@ test('practice: stay safe, retry each lesson, and celebrate on a clear runout', 
       sim.step(controls());
       ok(sim.dist > start, 'the practice rider keeps moving');
       if (course.target && course.target !== previous) {
-        ok(course.target.d0 > sim.dist + CONFIG.lane.viewDist + 40, 'new props start beyond draw distance');
+        const distance = course.target.d - sim.dist;
+        const retry = previous?.kind === course.target.kind;
+        ok(course.target.d0 - sim.dist > CONFIG.practice.fogFar, 'the near edge starts in the mist');
+        ok(retry ? distance <= 95 : distance <= 135, 'each approach is short enough for practice');
+        if (retry) ok(distance < CONFIG.practice.approachDistance, 'retries come sooner than new exercises');
       }
       for (const e of sim.events) if (e.type === 'practiceSkill') earned.push(e.skill);
       sim.events.length = 0;

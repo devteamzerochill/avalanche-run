@@ -1921,7 +1921,7 @@ class Game {
     // World.
     this.perf.mark('world');
     terrain.update(sim.dist);
-    st.blendMood(sim.biome.id, dt, first);
+    st.blendMood(sim.biome.id, dt, first, !!sim.practice);
     this.props.update(sim, this.time);
     // The wall is drawn closer than the simulated gap (60 m of lead reads as
     // about 33 m), so it stays a presence instead of a far-off ridge.
