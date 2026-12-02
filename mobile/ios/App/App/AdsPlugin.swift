@@ -1,3 +1,4 @@
+import AdSupport
 import AppTrackingTransparency
 import Capacitor
 import IronSource
@@ -8,8 +9,8 @@ import UIKit
 // are decided in the game (src/systems/ads.js) and on the server; this file only
 // initialises the SDK and shows what it is told to.
 //
-// Written against the LevelPlay 9.x docs without a Mac (2026-11-26) and not yet
-// compiled: see docs/ads.md, "iOS (slice 4)".
+// Written against the LevelPlay 9.x docs without a Mac (2026-11-26); first built
+// and run on a Mac on 2026-12-02: see docs/ads.md, "iOS (slice 4)".
 @objc(AdsPlugin)
 public class AdsPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "AdsPlugin"
@@ -55,6 +56,11 @@ public class AdsPlugin: CAPPlugin, CAPBridgedPlugin {
         // The game asks Apple's tracking prompt itself, after its own explainer
         // and before calling start (DECISIONS 92), so the SDK starts knowing the answer.
         applyPrivacy(call)
+        #if DEBUG
+        // Debug builds only: the advertising ID to register this device as a test
+        // device in Unity and LevelPlay (all zeros unless tracking was allowed).
+        NSLog("AvalancheAds: advertising ID %@", ASIdentifierManager.shared().advertisingIdentifier.uuidString)
+        #endif
         DispatchQueue.main.async {
             self.initLevelPlay(call, appKey: appKey, interstitialId: interstitialId, rewardedId: rewardedId, bannerId: bannerId)
         }
