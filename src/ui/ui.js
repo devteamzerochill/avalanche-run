@@ -1279,13 +1279,18 @@ export class UI {
           (summary.cause && summary.cause !== 'timeout' ? `<p class="note">${esc(rideCause(summary))}</p>` : '') : '';
         let objective = '';
         if (result) {
-          const art = window.__ASSETS__?.practiceObjective;
-          const src = art ? 'data:image/webp;base64,' + art : 'assets/ride-to-multiplayer.webp';
           const steps = ['ride', 'collect', 'customize', 'race'].map(step => `<li>${esc(t('ft.loop.' + step))}</li>`).join('');
-          objective = `<figure class="practice-objective"><img src="${esc(src)}" width="960" height="320" alt=""><figcaption><ol>${steps}</ol></figcaption></figure>`;
+          objective = `<figure class="practice-objective"><img width="960" height="320" alt=""><figcaption><ol>${steps}</ol></figcaption></figure>`;
         }
         body.innerHTML = objective + recap + note('ft.intro') + `<ul class="practice-skills">${checklist}</ul>` +
           action('practiceGo', result ? 'ft.replay' : 'ft.practice', !result) + action('practiceSolo', result ? 'title.solo' : 'ft.skip', !!result);
+        if (result) {
+          const image = body.querySelector('.practice-objective img');
+          const file = 'assets/ride-to-multiplayer.webp';
+          const embedded = window.__ASSETS__?.practiceObjective;
+          if (embedded) image.addEventListener('error', () => { image.src = file; }, { once: true });
+          image.src = embedded ? 'data:image/webp;base64,' + embedded : file;
+        }
         press($('practiceSolo'), () => this.hooks.chooseRide(false));
       }
       press($('practiceGo'), () => this.hooks.chooseRide(true));

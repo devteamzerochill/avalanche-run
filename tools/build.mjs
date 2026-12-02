@@ -84,6 +84,8 @@ const t0 = Date.now();
 load('src/main.js');
 const bundle = '(function(){\n"use strict";\n' + order.map((m) => m.code).join('\n') + '\n})();\n';
 const css = minifyCss(read('src/ui/style.css'));
+const objectiveArt = 'assets/ride-to-multiplayer.webp';
+const imageAssets = { practiceObjective: fs.readFileSync(path.join(root, objectiveArt)).toString('base64') };
 const html = read('index.html');
 const pkg = JSON.parse(read('package.json'));
 
@@ -100,10 +102,12 @@ fs.mkdirSync(path.join(dist, 'web/assets/audio'), { recursive: true });
 
 // --- web build ---
 fs.writeFileSync(path.join(dist, 'web/game.js'), bundle);
-const gameTag = `<script src="game.js?v=${zlib.crc32 ? zlib.crc32(bundle).toString(36) : bundle.length.toString(36)}"></script>`;
+const gameTag = `<script>window.__ASSETS__=Object.assign(window.__ASSETS__||{},${JSON.stringify(imageAssets)});</script>\n<script src="game.js?v=${zlib.crc32 ? zlib.crc32(bundle).toString(36) : bundle.length.toString(36)}"></script>`;
 fs.writeFileSync(path.join(dist, 'web/index.html'), page(`<style>${css}</style>`, gameTag));
-const objectiveArt = 'assets/ride-to-multiplayer.webp';
-fs.copyFileSync(path.join(root, objectiveArt), path.join(dist, 'web', objectiveArt));
+// Keep file URLs available to restricted embeds and rides opened before an update.
+for (const file of [objectiveArt, 'assets/outrun-the-avalanche.webp']) {
+  fs.copyFileSync(path.join(root, file), path.join(dist, 'web', file));
+}
 const audioDir = path.join(root, 'assets/audio');
 const audio = fs.readdirSync(audioDir).filter((f) => f.endsWith('.mp3'));
 for (const f of audio) fs.copyFileSync(path.join(audioDir, f), path.join(dist, 'web/assets/audio', f));
@@ -122,7 +126,7 @@ fs.writeFileSync(path.join(dist, 'app/index.html'), page(`<style>${css}</style>`
 ` + gameTag));
 
 // --- single-file playable ---
-const assets = { practiceObjective: fs.readFileSync(path.join(root, objectiveArt)).toString('base64') };
+const assets = { ...imageAssets };
 for (const f of audio) assets[f.replace('.mp3', '')] = fs.readFileSync(path.join(audioDir, f)).toString('base64');
 const adConfig =
   '<script>window.__AD_BUILD=true;window.__NETWORK="universal";window.__STORE=window.__STORE||{"ios":"","android":""};' +

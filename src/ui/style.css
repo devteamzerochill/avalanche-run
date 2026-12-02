@@ -960,7 +960,8 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 .guide-topic{padding:8px 12px;background:rgba(255,255,255,.08);border-radius:10px}
 .guide-topic summary{cursor:pointer;font-weight:800}
 .guide-topic p,.practice-score{margin:6px 0}
-.practice-objective{flex:none;margin:0;overflow:hidden;border-radius:12px;background:#152941}
+.practice-objective{position:relative;flex:none;margin:0;overflow:hidden;border-radius:12px;background:#152941}
 .practice-objective img{display:block;width:100%;height:auto}
-.practice-objective ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;margin:0;padding:0;color:white;text-align:center;font-size:calc(13px*var(--s));font-weight:800;line-height:1.2}
-.practice-objective li{padding:8px 3px;align-self:center;overflow-wrap:anywhere}
+.practice-objective figcaption{position:absolute;inset:0 0 auto;padding:5px 0 12px;background:linear-gradient(to bottom,rgba(8,22,42,.94),rgba(8,22,42,.85) 65%,transparent)}
+.practice-objective ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;list-style:none;margin:0;padding:0;color:white;text-align:center;font-size:calc(13px*var(--s));font-weight:800;line-height:1.15;text-shadow:0 1px 2px #102038}
+.practice-objective li{padding:1px 3px;overflow-wrap:anywhere}
