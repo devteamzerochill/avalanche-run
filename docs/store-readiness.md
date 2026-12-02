@@ -5,8 +5,8 @@ Checked 2026-11-26 against Capacitor 8, LevelPlay 9.8.0 and Bramble Bay's own au
 
 ## Order of work (owner, 2026-12-02)
 
-1. **iOS ads:** a real ad on an iPhone registered as a LevelPlay/Unity test device: banner, interstitial pacing, rewarded video credited (`docs/ads.md`, "iOS (slice 4)"; PR #59 has the Mac fixes).
-2. **iOS in-app purchases:** the six App Store Connect products and a Sandbox tester, then buy, Restore and refund on iOS as done on Android (`docs/purchases.md`).
+1. **iOS ads:** a real ad on an iPhone registered as a LevelPlay/Unity test device: banner, interstitial pacing, rewarded video credited (`docs/ads.md`, "iOS (slice 4)"; PR #59 has the Mac fixes). *2026-12-02: parked.* The owner's iPhone is registered in both places, but Unity served it no ads, not even in test mode and not for Last Run Legends' iOS game either, on 5G. Retest on Wi-Fi with any VPN, DNS or ad blocker off, or on another iPhone (owner: "later on Wi-Fi").
+2. **iOS in-app purchases (next, owner 2026-12-02):** the six App Store Connect products and a Sandbox tester, then buy, Restore and refund on iOS as done on Android (`docs/purchases.md`).
 3. **Everything else for production:** the Production purchase route (CLAUDE.md, "Before releasing the phone apps"), the privacy policy and Data safety wording, the store listings, and the ❌/⚠️ rows below.
 
 ## Both stores
@@ -20,6 +20,8 @@ Checked 2026-11-26 against Capacitor 8, LevelPlay 9.8.0 and Bramble Bay's own au
 | ✅ | **EEA/UK consent** | GDPR: personalised ads need consent before the ad SDK starts. | Our own popup on first launch when the phone's time zone is in Europe; no answer counts as no. Passed to LevelPlay before init. Settings › Privacy asks again. |
 | ✅ | **US Do Not Sell or Share** | US state privacy laws. | Settings switch, passed to LevelPlay (`setCCPA`). |
 | ⚠️ | **Shards and No ads bought in the app** | Apple 3.1.1/3.1.3: digital goods used in the app must also be sold as in-app purchases. Both stores: a paid entry fee with a prize pot can count as real-money gambling. | Game side built (DECISIONS 93) on Zero Chill's shared purchase backend: Shop › Shards sells Remove Ads (`avalanche_remove_ads`, $9.99) with Restore purchases; the five Shard packs follow with the backend's currency packs (IAP-2), and Apple expects them before submitting. Since 2026-12-01: the Test route is live, `avalanche_remove_ads` is active on Google Play and v0.0.1 (build 2) is on Internal testing. Backend's Google access confirmed (2026-12-01); first real Remove Ads test purchase granted and restored on Google Play (2026-12-02, docs/purchases.md). Pack purchases go through and are consumed; the Test route never credits real Shards (by design), so crediting is checked on Production. Acknowledgement, recovery after closing the app, and refunds are verified too. Still needed: the Production route, the App Store product, and the five pack products in both stores (IAP-2 is live on the Test route since 2026-12-01; docs/purchases.md). Check how the race pot is framed with both stores before submitting. |
+| ⚠️ | **iOS ads not seen on a device yet** | Ads are the game's main income, and App Review plays the build. | See "Order of work" 1 and `docs/ads.md`: retest on Wi-Fi or another iPhone, then check the banner, the interstitial pacing and the rewarded "+N ❄ added". |
+| ⚠️ | **iPhone frame rate (PR #63)** | The owner's iPhone ran the title at about 15 fps; menu animations made iOS repaint whole layers every frame (DECISIONS 97). | #63 makes them slide instead: the title went to 55–60 fps on the iPhone. Before merging, check the look on Android (title, countdown, zone banner), and run the iPhone cool and off the charger to see whether a ride holds up at High (it reported critical heat throughout testing and dropped to Low). |
 | ⚠️ | **Reviewer account** | The app opens on sign-in (owner kept it, 2026-11-26). Apple wants a working demo account in App Review notes; Google in App access. | Create a dedicated review account on zerochill.com with some snowflakes and Shards. |
 | ⚠️ | **Audience** | Kids play it (docs/ads.md). Picking a children's audience brings Google's Families policy and Apple's Kids rules. | Owner chose 13+ handling with no age question (DECISIONS 87, 89). Keep store art and text from aiming at young children. |
 
@@ -31,9 +33,9 @@ Checked 2026-11-26 against Capacitor 8, LevelPlay 9.8.0 and Bramble Bay's own au
 | ✅ | Privacy manifest for our code | `ios/App/App/PrivacyInfo.xcprivacy`: email, user ID, gameplay content, not used for tracking. Capacitor and LevelPlay ship their own. |
 | ✅ | Export compliance | `ITSAppUsesNonExemptEncryption = false` in Info.plist (HTTPS only). |
 | ✅ | SKAdNetwork IDs | LevelPlay and Unity Ads ids in Info.plist (docs/ads.md). |
-| ⚠️ | **iOS plugin never compiled** | `AdsPlugin.swift` (ads, ATT, `LPMPrivacySettings`) was written from Unity's docs without a Mac. Build in Xcode and fix any API names first. |
+| ✅ | iOS plugin compiled | `AdsPlugin.swift` builds against LevelPlay 9.8.0 and runs on a real iPhone (2026-12-02, PR #59); ATT and LevelPlay start-up verified. |
 | ⚠️ | Build toolchain | Uploads must be built with Xcode 26+ / iOS 26 SDK, on the Mac. Min iOS 15.0. |
-| ⚠️ | Team ID and signing | Bundle id `com.zerochill.avalancherun` is set; the Apple Team must be picked in Xcode. |
+| ⚠️ | Team ID and signing | Bundle id `com.zerochill.avalancherun` is set. The owner signs with the **Rearden Metals Pte Ltd** team (`6N78R4S3NH`, 2026-12-02); the owner's iPhone is registered on it. Debug builds pass the team on the command line; it isn't saved in the project yet, and the archive for App Store upload still has to be made. |
 | ⚠️ | `NSAllowsArbitraryLoads` | LevelPlay's docs ask for it; App Review may ask why. Answer: required by the ad SDK. |
 | ⚠️ | App Store Connect | Privacy labels (match the policy and the ad SDKs: identifiers, usage data, coarse location; used for tracking when ATT is allowed), age-rating questionnaire, privacy policy URL, support URL, screenshots (6.9" iPhone; 13" iPad if iPad stays on). |
 
