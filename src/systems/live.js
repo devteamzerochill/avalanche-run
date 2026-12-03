@@ -155,6 +155,8 @@ export class LiveBackend {
   // back through the app link with a code. Resolves once signed in; rejects with
   // .code 'cancelled' (browser closed), 'denied', 'state' or the server's message.
   async signInSso() {
+    // Already waiting for the browser (a second tap while the sheet slides up): same sign-in.
+    if (this.ssoWait) return this.ssoWait.promise;
     const verifier = randomB64(48);
     const state = randomB64(16);
     const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
@@ -165,10 +167,11 @@ export class LiveBackend {
     this.ssoPending = { verifier, state };
     const q = new URLSearchParams({ client_id: this.sso.clientId, response_type: 'code', redirect_uri: this.sso.redirect, scope: SSO_SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256' });
     const url = this.url + '/auth/v1/oauth/authorize?' + q.toString().replace(/\+/g, '%20');
-    return new Promise((resolve, reject) => {
-      this.ssoWait = { resolve, reject };
-      plugins().Browser.open({ url }).catch((err) => this.ssoEnd(err));
-    });
+    const wait = {};
+    wait.promise = new Promise((resolve, reject) => Object.assign(wait, { resolve, reject }));
+    this.ssoWait = wait;
+    plugins().Browser.open({ url }).catch((err) => this.ssoEnd(err));
+    return wait.promise;
   }
 
   listenSso() {
