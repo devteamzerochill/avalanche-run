@@ -22,6 +22,11 @@ const TIMEOUT_MS = 12000;
 // back. Only until the end of their UTC day: the board files a score by when it arrives.
 const UNSENT_KEY = 'avalanche-run-unsent';
 
+// Renewing a session gets far longer: Zero Chill sign-in retires the old refresh token on
+// every renewal, so giving up on one the server completed would strand the player with a
+// spent token (and a reused one can end the session). Measured 6 s and over 12 s on an iPhone.
+const RENEW_TIMEOUT_MS = 45000;
+
 // AbortSignal.timeout is missing before iOS 16 (the app supports iOS 15).
 function timeout(ms = TIMEOUT_MS) {
   if (AbortSignal.timeout) return AbortSignal.timeout(ms);
@@ -130,7 +135,7 @@ export class LiveBackend {
   async auth(grant, body) {
     const res = await fetch(this.url + '/auth/v1/token?grant_type=' + grant, {
       method: 'POST',
-      signal: timeout(),
+      signal: timeout(grant === 'refresh_token' ? RENEW_TIMEOUT_MS : TIMEOUT_MS),
       headers: { 'Content-Type': 'application/json', apikey: this.key },
       body: JSON.stringify(body),
     });
@@ -143,7 +148,7 @@ export class LiveBackend {
   async oauthToken(params) {
     const res = await fetch(this.url + '/auth/v1/oauth/token', {
       method: 'POST',
-      signal: timeout(),
+      signal: timeout(params.grant_type === 'refresh_token' ? RENEW_TIMEOUT_MS : TIMEOUT_MS),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', apikey: this.key },
       body: new URLSearchParams(params).toString(),
     });
