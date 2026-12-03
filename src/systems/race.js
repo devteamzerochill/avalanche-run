@@ -87,9 +87,10 @@ export class RaceClient {
       return client.join('endurance', { token });
     })();
     // A step can stall instead of failing (iOS pauses the network while the sign-in sheet
-    // is open), which left the lobby on "Connecting" for good: give up after 15 s and retry.
+    // is open), which left the lobby on "Connecting" for good: give up after 30 s and retry
+    // (long enough for a slow join on weak data, measured up to ~15 s at an iPhone's launch).
     let timer;
-    const limit = new Promise((resolve, reject) => (timer = setTimeout(() => reject(new Error('timed out')), 15000)));
+    const limit = new Promise((resolve, reject) => (timer = setTimeout(() => reject(new Error('timed out')), 30000)));
     // A join that lands after its attempt was abandoned leaves the room again at once.
     attempt.then((room) => seq !== this.seq && room.leave(), () => {});
     try {
