@@ -1797,6 +1797,7 @@ class Game {
         this.ads.noAds = this.ownsNoAds;
         if (this.profile) this.profile.noAds = this.ownsNoAds;
         if (this.ui.panelName === 'shop') this.ui.renderPanel();
+        if (this.state === 'title') this.ui.storePromo();
       },
       (e) => console.warn('purchases owned:', e && e.message)
     );

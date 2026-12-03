@@ -1081,3 +1081,40 @@ body.reduced #app :is(.card,.card-body>*,.end-head h2,.end-btns .btn,.nav,.tag,.
 #panel.shop .card-body:has(.try-bar){scroll-padding-top:calc(52px*var(--s))}
 #panel.shop:not(.touring) .try-bar{position:sticky;top:0;z-index:1;border-radius:10px;background:var(--ink);padding-left:8px}
 #panel.shop .try-bar .btn{max-width:65%;white-space:normal;line-height:1.2}
+
+/* Store promo on the title (apps only): two tiles just under the logo on the right and a
+   ribbon on the Shop button. They move only by transform, so iOS never repaints them. */
+#title .t-promo{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 7% + min(calc(90*var(--vw)),calc(430px*var(--s)))*.53 + 6px);display:flex;flex-direction:column;align-items:center;gap:calc(5px*var(--s));z-index:2;animation:rise .5s .3s both}
+.tp-card{display:flex;flex-direction:column;align-items:center;gap:0;padding:0;background:none;border:0;color:#fff;line-height:1.1;will-change:transform;animation:tpbob 2.8s ease-in-out infinite}
+.tp-card i{font-style:normal;font-size:calc(28px*var(--s));line-height:1;filter:drop-shadow(0 3px 0 rgba(20,24,42,.55))}
+#tpNoAdsIco .no-ads-ico{display:block;width:calc(30px*var(--s));height:calc(30px*var(--s));filter:drop-shadow(0 3px 0 rgba(20,24,42,.55))}
+.row.no-ads .ico .no-ads-ico{display:block;width:70%;height:70%}
+.tp-card b{margin-top:calc(2px*var(--s));padding:1px calc(7px*var(--s));border-radius:999px;border:1.5px solid #fff;font-size:calc(10px*var(--s));font-weight:900;font-style:italic;letter-spacing:.3px;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5)}
+.tp-card small{margin-top:2px;font-size:calc(10px*var(--s));font-weight:900;white-space:nowrap;-webkit-text-stroke:calc(3px*var(--s)) var(--ink);paint-order:stroke fill}
+.tp-noads b{background:#ff3355}
+.tp-shards b{background:#7c5cff}
+.tp-shards{animation-delay:-1.4s}
+@keyframes tpbob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(calc(-4px*var(--s))) rotate(2deg)}}
+.nav-promo{position:absolute;top:-9px;right:-8px;padding:2px 5px;border-radius:6px;background:#ff3355;border:1.5px solid #fff;color:#fff;font-size:calc(8.5px*var(--s));font-weight:900;font-style:italic;line-height:1.2;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5);transform:rotate(12deg);will-change:transform;animation:npwiggle 2.6s ease-in-out infinite}
+.nav-promo.shards{background:#7c5cff}
+@keyframes npwiggle{0%,78%,100%{transform:rotate(12deg) scale(1)}86%{transform:rotate(4deg) scale(1.14)}93%{transform:rotate(16deg) scale(1.04)}}
+body.reduced .tp-card,body.reduced .nav-promo{animation:none}
+@media (orientation:landscape){body:not(.portrait-lock) #title .t-promo{position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px)}}
+
+/* Shop pass (owner, 2026-12-03): more room inside the panel, a smaller close button, and a
+   ribbon on the Shards tab. Later rules here override the compact shop rules above. */
+#panel.shop .card{max-height:61%}
+#panel.shop .card-head{padding:14px 14px 6px 20px;gap:12px}
+#panel.shop #panelClose{width:calc(32px*var(--s));height:calc(32px*var(--s));font-size:calc(14px*var(--s));border-width:2px;box-shadow:0 3px 0 rgba(20,24,42,.5)}
+#panel.shop .card-body{padding:12px 18px 18px;gap:12px}
+#panel.shop .tabs{gap:6px}
+#panel.shop .tabs button{position:relative;padding:9px 6px;overflow-wrap:normal}
+#panel.shop .grid{gap:10px}
+#panel.shop .grid.packs{gap:8px}
+#panel.shop .item{padding:8px 5px 7px;gap:4px}
+#panel.shop .swatch{height:50px}
+#panel.shop .row.no-ads{margin-top:2px;padding:14px}
+#panel.shop .note{margin:2px 4px 0}
+#panel.shop .try-bar{padding:8px 8px 8px 14px}
+.tab-promo{top:-10px;right:-6px;font-size:calc(8px*var(--s))}
+@media (max-height:540px){#panel.shop .card{max-height:80%}#panel.shop .card-body{gap:8px;padding:8px 16px 12px}#panel.shop .swatch{height:38px}}
