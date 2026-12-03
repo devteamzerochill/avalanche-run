@@ -115,6 +115,11 @@
         </svg>
       </div>
     </div>
+    <!-- Store promo (apps only): No ads and Shards, each opening Shop › Shards. -->
+    <div class="t-promo hidden" id="tPromo">
+      <button class="tp-card tp-noads" id="tpNoAds" data-ui><i aria-hidden="true">🚫</i><b data-i18n="promo.noAds"></b><small id="tpNoAdsPrice"></small></button>
+      <button class="tp-card tp-shards" id="tpShards" data-ui><i aria-hidden="true">💎</i><b data-i18n="promo.shards"></b><small id="tpShardsPrice"></small></button>
+    </div>
     <p class="tag" data-i18n="title.tag"></p>
     <div class="bests">
       <div><b id="tBestToday">0</b><span data-i18n="title.bestToday"></span></div>
@@ -135,7 +140,7 @@
     </div>
     <div class="nav">
       <button data-ui data-panel="missions"><i aria-hidden="true">🎯</i><span data-i18n="nav.missions"></span><em id="navDot"></em><b class="nav-bar hidden" id="navReward"><i></i></b></button>
-      <button data-ui data-panel="shop"><i aria-hidden="true">🏂</i><span data-i18n="nav.riders"></span></button>
+      <button data-ui data-panel="shop"><i aria-hidden="true">🏂</i><span data-i18n="nav.riders"></span><b class="nav-promo hidden" id="navPromo" aria-hidden="true"></b></button>
       <button data-ui data-panel="ranks"><i aria-hidden="true">🏆</i><span data-i18n="nav.ranks"></span></button>
       <button data-ui data-panel="settings"><i aria-hidden="true">⚙️</i><span data-i18n="nav.settings"></span></button>
       <button data-ui data-panel="how"><i aria-hidden="true">❔</i><span data-i18n="nav.how"></span></button>

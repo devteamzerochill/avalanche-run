@@ -1081,3 +1081,19 @@ body.reduced #app :is(.card,.card-body>*,.end-head h2,.end-btns .btn,.nav,.tag,.
 #panel.shop .card-body:has(.try-bar){scroll-padding-top:calc(52px*var(--s))}
 #panel.shop:not(.touring) .try-bar{position:sticky;top:0;z-index:1;border-radius:10px;background:var(--ink);padding-left:8px}
 #panel.shop .try-bar .btn{max-width:65%;white-space:normal;line-height:1.2}
+
+/* Store promo on the title (apps only): two tiles just under the logo on the right and a
+   ribbon on the Shop button. They move only by transform, so iOS never repaints them. */
+#title .t-promo{position:absolute;right:calc(env(safe-area-inset-right,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 7% + min(calc(90*var(--vw)),calc(430px*var(--s)))*.53 + 6px);display:flex;flex-direction:column;gap:calc(6px*var(--s));z-index:2;animation:rise .5s .3s both}
+.tp-card{width:calc(84px*var(--s));padding:calc(4px*var(--s)) 5px calc(4px*var(--s));border-radius:14px;border:2px solid #fff;box-shadow:0 4px 0 rgba(20,24,42,.55);color:#fff;display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1;will-change:transform;animation:tpbob 2.8s ease-in-out infinite}
+.tp-card i{font-style:normal;font-size:calc(17px*var(--s))}
+.tp-card b{font-size:calc(12px*var(--s));font-weight:900;font-style:italic;letter-spacing:.3px;text-shadow:0 2px 0 rgba(20,24,42,.45);white-space:nowrap}
+.tp-card small{font-size:calc(11px*var(--s));font-weight:800;white-space:nowrap}
+.tp-noads{background:linear-gradient(#ff5d7a,#d81e4a)}
+.tp-shards{background:linear-gradient(#9b7bff,#5a34d6);animation-delay:-1.4s}
+@keyframes tpbob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(calc(-4px*var(--s))) rotate(2deg)}}
+.nav-promo{position:absolute;top:-9px;right:-8px;padding:2px 5px;border-radius:6px;background:#ff3355;border:1.5px solid #fff;color:#fff;font-size:calc(8.5px*var(--s));font-weight:900;font-style:italic;line-height:1.2;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5);transform:rotate(12deg);will-change:transform;animation:npwiggle 2.6s ease-in-out infinite}
+.nav-promo.shards{background:#7c5cff}
+@keyframes npwiggle{0%,78%,100%{transform:rotate(12deg) scale(1)}86%{transform:rotate(4deg) scale(1.14)}93%{transform:rotate(16deg) scale(1.04)}}
+body.reduced .tp-card,body.reduced .nav-promo{animation:none}
+@media (orientation:landscape){body:not(.portrait-lock) #title .t-promo{position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px)}}

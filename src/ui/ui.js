@@ -156,6 +156,7 @@ export class UI {
       if (e.target === this.el.panel && this.panelName !== 'shop') this.closePanel();
     });
     document.querySelectorAll('[data-panel]').forEach((b) => press(b, () => this.openPanel(b.getAttribute('data-panel'))));
+    for (const id of ['tpNoAds', 'tpShards']) press($(id), () => this.openShards());
     const jb = this.el.jumpBtn;
     jb.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -243,7 +244,37 @@ export class UI {
     $('tStreakLabel').textContent = t('title.streak', { n: Math.max(1, p.streak) });
     $('tFlakes').textContent = p.flakes;
     this.el.navDot.classList.toggle('on', p.missions.active.some((m) => m.done));
+    this.storePromo();
     this.tickDaily();
+  }
+
+  // Title store promo (apps only, where the stores sell): No ads until it's owned, and Shards
+  // while packs are on sale. The Shop button's ribbon names whichever is still for sale.
+  storePromo() {
+    const store = this.hooks.purchases();
+    const S = CONFIG.store;
+    const on = !!(store && store.available);
+    const owns = on && !!this.profile().noAds;
+    const packs = on && S.packsOn && S.packs.length > 0;
+    $('tPromo').classList.toggle('hidden', !on || (owns && !packs));
+    $('navPromo').classList.toggle('hidden', !on || (owns && !packs));
+    if (!on) return;
+    $('tpNoAds').classList.toggle('hidden', owns);
+    $('tpShards').classList.toggle('hidden', !packs);
+    $('tpNoAdsPrice').textContent = store.price(S.noAds.id);
+    if (packs) $('tpShardsPrice').textContent = t('promo.from', { p: store.price(S.packs.reduce((a, b) => (+a.usd <= +b.usd ? a : b)).id) });
+    $('navPromo').textContent = t(owns ? 'promo.shards' : 'promo.noAds');
+    $('navPromo').classList.toggle('shards', owns);
+    // Store prices (in the player's currency) arrive once; then the tiles show them.
+    if (!this.promoPricing) {
+      this.promoPricing = true;
+      store.loadPrices().then(() => this.storePromo());
+    }
+  }
+
+  openShards() {
+    this.shopTab = 'shards';
+    this.openPanel('shop');
   }
 
   host() {
