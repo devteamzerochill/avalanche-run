@@ -1447,9 +1447,8 @@ export class UI {
       const current = type === 'rider' ? p.rider : type === 'board' ? p.board : p.trail || 'none';
       // Shards items need the server profile, which carries the wallet balance.
       const shards = typeof p.shards === 'number' ? p.shards : null;
-      const galaxyDefs = `<defs><radialGradient id="galx" cx="35%" cy="40%" r="75%"><stop offset="0" stop-color="#B57CFF"/><stop offset="0.45" stop-color="#4B2AA8"/><stop offset="1" stop-color="#120C2E"/></radialGradient></defs>`;
       const goldDefs = `<defs><linearGradient id="gldx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset="0.45" stop-color="#E8B530"/><stop offset="1" stop-color="#8A5A0C"/></linearGradient></defs>`;
-      const galaxyStars = `<g fill="#fff"><circle cx="22" cy="42" r="0.9"/><circle cx="35" cy="48" r="1.2"/><circle cx="40" cy="39" r="0.8"/><circle cx="27" cy="51" r="0.7"/></g>`;
+      const galaxyStars = `<g fill="#c9daff"><path d="m22 44 .8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8zm16-2 .6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/><circle cx="35" cy="51" r=".9"/><circle cx="26" cy="53" r=".7"/></g>`;
       const streakDay = (id) => (CONFIG.meta.streakRewards.find((r) => r[type] === id) || {}).day;
       const orbit = (fx, cx, cy, rx, ry) => {
         if (!fx) return '';
@@ -1463,25 +1462,25 @@ export class UI {
       const riderCard = (it) => {
         const gold = it.fx === 'gold';
         const galaxy = it.fx === 'galaxy';
-        const jacket = galaxy ? 'url(#galx)' : gold ? 'url(#gldx)' : it.hoodie;
+        const jacket = galaxy ? '#202e54' : gold ? '#b37a25' : it.hoodie;
         const gear = gold ? 'url(#gldx)' : '#232732';
         const trim = it.id === RIDERS[0].id ? '#ff761b' : it.trim;
         return `<svg viewBox="0 0 60 60" style="position:absolute;left:50%;top:2px;width:56px;height:56px;transform:translateX(-50%)">
-          ${galaxy ? galaxyDefs : gold ? goldDefs : ''}
+          ${gold ? goldDefs : ''}
           <g transform="translate(6 0) scale(0.8)">
             <path d="M9 58 11 47Q18 39 30 39T49 47L51 58Z" fill="${jacket}"/>
             <path d="M16 47Q30 55 44 47M30 47V58" fill="none" stroke="${trim}" stroke-width="2"/>
             ${galaxy ? galaxyStars : ''}
             <path d="M12 5 24 17 16 27ZM48 5 36 17 44 27Z" fill="${it.fur}"/>
             <path d="M15 11 21 18 16 22ZM45 11 39 18 44 22Z" fill="${it.cream}"/>
-            <ellipse cx="30" cy="26" rx="16" ry="14" fill="${gold ? 'url(#gldx)' : it.fur}"/>
+            <ellipse cx="30" cy="26" rx="16" ry="14" fill="${it.fur}"/>
             <path d="M14 28Q30 38 46 28Q42 40 30 41Q18 40 14 28Z" fill="${it.cream}"/>
-            <path d="M13 25C12 6 48 6 47 25" fill="none" stroke="${gear}" stroke-width="5"/>
+            <path d="M13 25C12 6 48 6 47 25" fill="none" stroke="${gold ? '#342c27' : gear}" stroke-width="5"/>
             <rect x="9" y="20" width="9" height="14" rx="4" fill="${gear}"/>
             <rect x="42" y="20" width="9" height="14" rx="4" fill="${gear}"/>
             <path d="M10 24v6m40-6v6" stroke="${it.gear}" stroke-width="2"/>
-            <rect x="15" y="19" width="30" height="12" rx="5" fill="${gear}" stroke="${trim}" stroke-width="1.5"/>
-            <path d="m20 24 5-2 12 1 3 3-15 1Z" fill="${gold ? '#fff1b8' : '#78c6fa'}"/>
+            <rect x="15" y="19" width="30" height="12" rx="5" fill="${gold ? '#302c32' : gear}" stroke="${trim}" stroke-width="1.5"/>
+            <path d="m20 24 5-2 12 1 3 3-15 1Z" fill="${gold ? '#dea95d' : '#78c6fa'}"/>
             <circle cx="30" cy="35" r="2.2" fill="#15161a"/>
             ${orbit(it.fx, 30, 48, 24, 4.5)}
           </g>

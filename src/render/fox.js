@@ -19,15 +19,6 @@ function model() {
   g.setAttribute('skinWeight', new THREE.BufferAttribute(bytes(M.sw), 4, true));
   g.setAttribute('aGarment', new THREE.BufferAttribute(bytes(M.garment), 1, true));
   M.groups.forEach(([start, count], i) => g.addGroup(start, count, i));
-  // How much each vertex belongs to the head (head, ears and their children):
-  // Galaxy covers the body and leaves the face as painted.
-  const isHead = M.bones.map(() => false);
-  M.bones.forEach((b, i) => (isHead[i] = b.name === 'Head' || (b.parent >= 0 && isHead[b.parent])));
-  const si = g.attributes.skinIndex.array;
-  const sw = g.attributes.skinWeight.array;
-  const head = new Float32Array(si.length / 4);
-  for (let v = 0; v < head.length; v++) for (let k = 0; k < 4; k++) if (isHead[si[v * 4 + k]]) head[v] += sw[v * 4 + k] / 255;
-  g.setAttribute('aHead', new THREE.BufferAttribute(head, 1));
   // One hull across all three materials. Reuse the painted mesh's skin
   // attributes so every seam follows the same bone weights through a pose.
   const hull = outlineGeo(g);
@@ -48,7 +39,83 @@ export function foxTextures() {
   return model();
 }
 
-export function foxSkinMaterial(m, part) {
+// The star print is laid out in the jacket's UVs, so the ink follows each
+// panel through a pose and darkens with the folds painted by the artist.
+const STAR_PRINT = `
+vec3 starPrint(vec3 cloth, vec2 uv, float fold) {
+  vec2 p = uv * 11.0;
+  vec2 cell = floor(p);
+  float seed = fract(sin(dot(cell, vec2(23.13, 71.43))) * 43758.5453);
+  vec2 center = 0.30 + 0.40 * fract(seed * vec2(17.36, 43.85));
+  vec2 d = abs(fract(p) - center);
+  float shape = max(d.x, d.y) + 2.2 * min(d.x, d.y);
+  float radius = mix(0.14, 0.24, seed);
+  float distanceToEye = length(vViewPosition);
+  float feather = min(0.11, 0.025 + 0.005 * distanceToEye);
+  float mark = (1.0 - smoothstep(radius - feather, radius + feather, shape)) * step(0.39, seed);
+  mark *= 1.0 - smoothstep(13.0, 28.0, distanceToEye);
+  vec3 ink = mix(vec3(0.33, 0.24, 0.61), vec3(0.60, 0.73, 0.87), step(0.76, seed));
+  if (uSkinMotion > 0.0 && mark > 0.0) {
+    // Each printed star keeps its place and size. Its inks brighten at their
+    // own pace, with a legible resting colour in between.
+    float phase = uGTime * mix(1.85, 3.25, seed) + seed * 41.0;
+    float twinkle = smoothstep(0.18, 0.96, 0.5 + 0.5 * sin(phase));
+    ink = mix(ink * 0.56, mix(ink, vec3(0.90, 0.95, 1.0), 0.74), twinkle);
+  }
+  return mix(cloth, ink * fold, mark);
+}`;
+
+// The FBX converter assigns a garment ID per source mesh and hardware piece.
+// Only the metal and smoked lens receive a view-dependent highlight.
+const FINISH_OUTFIT = `
+  if (uFinish > 0.5) {
+    int part = int(floor(vGarment * 255.0 + 0.5));
+    bool gold = uFinish > 1.5;
+    vec3 paint = diffuseColor.rgb;
+    vec3 metal = gold ? vec3(0.65, 0.36, 0.068) : vec3(0.16, 0.22, 0.36);
+    float lum = dot(paint, vec3(0.2126, 0.7152, 0.0722));
+    float warm = smoothstep(0.08, 0.26, paint.r - paint.b) * step(paint.g, paint.r);
+    float fold = clamp((sqrt(lum + 0.001) - 0.025) * 4.1, 0.025, 2.05);
+    float trim = 0.0;
+    if (part == 255 || part == 128) {
+      bool jacket = part == 255;
+      vec3 jacketDye = gold ? vec3(0.46, 0.245, 0.037) : vec3(0.025, 0.045, 0.125);
+      vec3 pantsDye = gold ? vec3(0.155, 0.094, 0.035) : vec3(0.018, 0.025, 0.055);
+      vec3 cloth = (jacket ? jacketDye : pantsDye) * fold;
+      if (jacket && !gold) cloth = starPrint(cloth, vMapUv, fold);
+      vec3 piping = gold ? vec3(0.67, 0.42, 0.12) : vec3(0.23, 0.18, 0.48);
+      cloth = mix(cloth, piping * fold, warm);
+      float emblem = (1.0 - warm) * smoothstep(0.31, 0.65, lum);
+      diffuseColor.rgb = mix(cloth, paint, emblem);
+      trim = warm * (1.0 - emblem);
+    } else if (part == 24 || part == 48) {
+      // Keep the dark rubber at the frame and cup edges. The artist's lighter
+      // frame paint picks out narrow metal bands around the glass and padding.
+      polish = part == 48 ? smoothstep(0.012, 0.07, lum) : smoothstep(0.022, 0.10, lum);
+      diffuseColor.rgb = mix(paint, metal * fold, polish);
+    } else if (part == 32) {
+      // The optical island also includes black edging and a warm lower rim.
+      // Keep the artist's mountain reflection on the blue and white glass.
+      glass = max(smoothstep(0.004, 0.045, paint.b - paint.r), smoothstep(0.20, 0.48, lum)) * (1.0 - warm);
+      polish = warm;
+      diffuseColor.rgb = mix(paint * mix(vec3(1.0), vec3(0.80, 0.90, 1.0), glass), metal * fold, polish);
+    } else {
+      // Boots, gloves and the headphone cushions retain their original rubber
+      // shading. Only their painted orange accents take the new colour.
+      vec3 accent = gold ? vec3(0.36, 0.17, 0.035) : vec3(0.083, 0.072, 0.19);
+      diffuseColor.rgb = mix(paint, accent * fold, 0.94 * warm);
+    }
+    float glintMask = max(trim, polish);
+    if (gold && uSkinMotion > 0.0 && glintMask > 0.0) {
+      // The reflection travels diagonally along the suit in bind space. Its
+      // path stays continuous across the different UV islands and poses.
+      float distanceToGlint = abs(fract(vGoldPath - uGTime * 0.34 + 0.5) - 0.5);
+      float glint = 1.0 - smoothstep(0.018, 0.105, distanceToGlint);
+      diffuseColor.rgb += vec3(0.60, 0.56, 0.49) * glint * glintMask * clamp(fold, 0.4, 1.0);
+    }
+  }`;
+
+export function foxSkinMaterial(m, part, animation) {
   const u = {
     uTint: { value: 0 },
     uKeep: { value: new THREE.Vector2() },
@@ -59,9 +126,9 @@ export function foxSkinMaterial(m, part) {
     uPants: { value: new THREE.Color() },
     uTrim: { value: new THREE.Color() },
     uLum: { value: new THREE.Vector2(...FOX_MODEL.lum) },
+    uFinish: { value: 0 },
   };
   m.userData.tint = u;
-  m.defines = Object.assign(m.defines || {}, { FX_BODY: '(1.0 - vHead)' });
   const recolour = {
     fur: `
     vec2 mask = texture2D(uMask, vMapUv).rg * (1.0 - uKeep);
@@ -76,18 +143,19 @@ export function foxSkinMaterial(m, part) {
     }
     diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * clamp(lum * 2.2, 0.0, 2.0), trim);`,
   }[part];
-  const before = m.onBeforeCompile;
-  m.onBeforeCompile = (shader, renderer) => {
-    before(shader, renderer);
+  m.onBeforeCompile = (shader) => {
     shader.uniforms.uFoxLowEdge = foxLowEdge;
     shader.uniforms.uFoxInk = inkColor;
-    shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float aHead, aGarment;
-varying float vHead, vGarment;
-void main() {
-  vHead = aHead;
-  vGarment = aGarment;`);
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying float vHead, vGarment;
-uniform bool uFoxLowEdge;
+    // Snow returns diffuse light into the shaded muzzle, sleeves and trousers.
+    // The stage hemisphere already carries the current biome colour and intensity.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', `
+  #if NUM_HEMI_LIGHTS > 0
+    float groundFacing = 0.5 - 0.5 * dot(normal, hemisphereLights[0].direction);
+    vec3 snowBounce = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.25);
+    irradiance += snowBounce * (0.16 + 0.86 * groundFacing);
+  #endif
+  #include <lights_fragment_maps>`);
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform bool uFoxLowEdge;
 uniform vec3 uFoxInk;
 uniform float uTint;
 uniform vec2 uKeep, uLum;
@@ -109,6 +177,32 @@ void main() {`);
   if (uTint > 0.5) {
     float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));${recolour}
   }`);
+    }
+    if (part === 'outfit') {
+      shader.uniforms.uGTime = animation.uGTime;
+      shader.uniforms.uSkinMotion = animation.uSkinMotion;
+      shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float aGarment;
+varying float vGarment, vGoldPath;
+void main() {
+  vGarment = aGarment;
+  vGoldPath = dot(position, vec3(0.57, 0.94, 0.40));`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', `varying float vGarment, vGoldPath;
+uniform float uFinish, uGTime, uSkinMotion;
+${STAR_PRINT}
+void main() {
+  float polish = 0.0;
+  float glass = 0.0;`)
+        .replace('#include <map_fragment>', '#include <map_fragment>\n' + FINISH_OUTFIT)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+    if (polish + glass > 0.0) {
+      vec3 halfDir = normalize(normalize(vViewPosition) + directionalLights[0].direction);
+      float glint = smoothstep(0.91, 0.997, max(dot(normal, halfDir), 0.0));
+      vec3 gleam = uFinish > 1.5 ? vec3(0.60, 0.41, 0.18) : vec3(0.32, 0.42, 0.61);
+      totalEmissiveRadiance += glint * glint * (polish * gleam + glass * vec3(0.12, 0.19, 0.24));
+    }
+  #endif`);
     }
   };
   m.customProgramCacheKey = () => 'foxSkin:' + part;

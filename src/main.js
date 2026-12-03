@@ -40,6 +40,8 @@ const TEST_SEED = 20261115; // the prototype's fixed test seed
 // phones held sideways to rotate. The playable ad keeps its landscape layout.
 const PORTRAIT = !!window.__PORTRAIT || query.has('portrait');
 
+const ridingSpeed01 = (speed) => clamp((speed - 30) / 30, 0, 1);
+
 class Game {
   constructor() {
     applyParams(window.__PARAMS);
@@ -368,6 +370,7 @@ class Game {
     this.voice.setLang(getLang());
     this.input.tapSteer = !!s.tapSteer;
     this.props.colorblind = !!s.colorblind;
+    GALAXY.uSkinMotion.value = s.reducedMotion ? 0 : 1;
     document.body.classList.toggle('tapsteer', !!s.tapSteer);
     document.body.classList.toggle('reduced', !!s.reducedMotion);
     document.body.classList.toggle('theme-glacier', s.theme !== 'arcade');
@@ -699,7 +702,7 @@ class Game {
   }
 
   // Rematch ghosts: exact replays, drawn like race riders (nearest first, name tags).
-  drawRematch(visDt, speed01) {
+  drawRematch(visDt) {
     const q = this.rematch;
     const sim = this.sim;
     const live = q.riders.filter((g) => !g.out);
@@ -712,7 +715,7 @@ class Game {
       const s = g.sim;
       // Carried forward by the render lead like the rider (see lead).
       const dz = s.dist + s.v * this.lead - sim.dist;
-      const r = this.drawRacer(k, g.look, { source: g, x: s.x, y: terrain.groundStep(s.dist) + s.y, z: -dz, v: s.v, vx: s.vx, air: s.air, grab: s.grab, speed01, riding: this.state === 'play', fade: true }, visDt);
+      const r = this.drawRacer(k, g.look, { source: g, x: s.x, y: terrain.groundStep(s.dist) + s.y, z: -dz, v: s.v, vx: s.vx, air: s.air, grab: s.grab, riding: this.state === 'play', fade: true }, visDt);
       if (dz > -6) this.tagFor(tags, r.rider, medal(g.place) + ' ' + g.name, dz, false);
     });
     this.racers.end();
@@ -964,7 +967,7 @@ class Game {
   // The other riders, from the server's replay of their inputs (10 updates a
   // second, carried forward at their own speed in between). Only the nearest
   // few are drawn.
-  drawRaceGhosts(visDt, speed01) {
+  drawRaceGhosts(visDt) {
     const q = this.raceMode;
     const snap = this.race.snap;
     const sim = this.sim;
@@ -1025,7 +1028,7 @@ class Game {
       // sim.dist is carried forward by the part of a tick not yet simulated
       // (see lead); carry the rider the same, or it shudders against the fox.
       const dz = g.disp + g.vs * this.lead - sim.dist;
-      const r = this.drawRacer(k, q.looks.get(g.i), { source: g, x: g.dx, y: terrain.groundStep(g.disp) + g.dy, z: -dz, v: g.vs, vx: 0, air: !!(g.flags & 2), grab: !!(g.flags & 4), speed01, riding: moving, fade: moving, hop: this.hop(g.i) }, visDt);
+      const r = this.drawRacer(k, q.looks.get(g.i), { source: g, x: g.dx, y: terrain.groundStep(g.disp) + g.dy, z: -dz, v: g.vs, vx: 0, air: !!(g.flags & 2), grab: !!(g.flags & 4), riding: moving, fade: moving, hop: this.hop(g.i) }, visDt);
       // Name tags on the grid (count) and while riding.
       if ((this.state === 'play' || this.state === 'count') && dz > -6) this.tagFor(tags, r.rider, this.sayTag(g.i, this.race.nameOf(g.i)), g.show - sim.dist, g.i === q.leader);
     });
@@ -1039,7 +1042,7 @@ class Game {
   drawRacer(k, look, o, visDt) {
     const r = this.racers.get(k, look);
     const R = r.rider;
-    R.update(visDt, { mode: o.mode || 'ride', x: o.x, y: o.y, vx: o.vx || 0, air: o.air, grab: o.grab, speed01: o.speed01, wipe: false, wipeT: 0, drift: 0 });
+    R.update(visDt, { mode: o.mode || 'ride', x: o.x, y: o.y, vx: o.vx || 0, air: o.air, grab: o.grab, speed01: ridingSpeed01(o.v), wipe: false, wipeT: 0, drift: 0 });
     R.root.position.z = o.z;
     if (o.hop) R.root.position.y += Math.sin(o.hop * Math.PI) * 0.7;
     const sim = this.sim;
@@ -1104,7 +1107,7 @@ class Game {
         const s = gridStart(i, N);
         const dz = s.d - mine.d;
         const dim = !!sp && i !== this.spot.i && s.d > sp.d && Math.abs(s.x - sp.x) < 2.2;
-        const r = this.drawRacer(k++, n.looks && n.looks[i], { mode: 'idle', x: s.x - mine.x, y: terrain.groundStep(sim.dist + dz), z: -dz, v: 0, air: false, grab: false, speed01: 0, riding: false, fade: false, dim, hop: this.hop(i) }, visDt);
+        const r = this.drawRacer(k++, n.looks && n.looks[i], { mode: 'idle', x: s.x - mine.x, y: terrain.groundStep(sim.dist + dz), z: -dz, v: 0, air: false, grab: false, riding: false, fade: false, dim, hop: this.hop(i) }, visDt);
         this.tagFor(tags, r.rider, this.sayTag(i, n.names[i]), dz, false);
       }
     }
@@ -1926,7 +1929,7 @@ class Game {
     const riding = (this.state === 'play' || this.state === 'spectate') && sim.phase === 'ride';
     const wipe = sim.phase !== 'ride';
     const title = this.state === 'title';
-    const speed01 = clamp((sim.v - 30) / 30, 0, 1);
+    const speed01 = ridingSpeed01(sim.v);
     const groundStep = terrain.groundStep(sim.dist);
     const visDt = dt * (this.state === 'play' ? Math.max(0.25, this.timeScale) : 1);
 
@@ -2044,7 +2047,7 @@ class Game {
       const show = g.phase === 'ride' && Math.abs(dz) < 140;
       this.ghostRider.root.visible = show;
       if (show) {
-        this.ghostRider.update(visDt, { mode: 'ride', x: g.x, y: terrain.groundStep(g.dist) + g.y, vx: g.vx, air: g.air, grab: g.grab, speed01, wipe: false, wipeT: 0, drift: 0 });
+        this.ghostRider.update(visDt, { mode: 'ride', x: g.x, y: terrain.groundStep(g.dist) + g.y, vx: g.vx, air: g.air, grab: g.grab, speed01: ridingSpeed01(g.v), wipe: false, wipeT: 0, drift: 0 });
         this.ghostRider.root.position.z = -dz;
       }
       const ahead = dz > 2 ? 1 : dz < -2 ? -1 : 0;
@@ -2055,8 +2058,8 @@ class Game {
       if (ahead) this.ghostAhead = ahead;
     }
 
-    if (this.raceMode) this.drawRaceGhosts(visDt, speed01);
-    else if (this.rematch) this.drawRematch(visDt, speed01);
+    if (this.raceMode) this.drawRaceGhosts(visDt);
+    else if (this.rematch) this.drawRematch(visDt);
     else if (title && this.ui.panelName === 'lobby') this.drawLobby(visDt);
     else if (this.racers.list.some((r) => r.used)) this.racers.hide(), this.ui.raceTags([]);
 

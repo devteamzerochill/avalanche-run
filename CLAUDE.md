@@ -1,6 +1,6 @@
 # Avalanche Run: working notes
 
-A mobile-first arcade snowboard runner (three.js r160, vendored) rebuilt from a minified playable-ad prototype. You ride as the **Zero Chill fox** (the owner's company mascot) and outrun an avalanche down a seeded daily mountain. The owner directs the look and feel; read [DECISIONS.md](DECISIONS.md) before changing anything. Entries 99–100 cover the final art and its rendering.
+A mobile-first arcade snowboard runner (three.js r160, vendored) rebuilt from a minified playable-ad prototype. You ride as the **Zero Chill fox** (the owner's company mascot) and outrun an avalanche down a seeded daily mountain. The owner directs the look and feel; read [DECISIONS.md](DECISIONS.md) before changing anything. Entries 99–102 cover the final art, rider materials and tail motion.
 
 ## Commands
 
@@ -99,7 +99,7 @@ The game is published at https://claude.ai/artifact/JnTQMKbipLCs5inWNdTe4D (vers
 - The rear-view mirror shows only occasionally (every 12 s, when danger > 50 %, after a stumble).
 - Deaths end with the avalanche burying the rider.
 - Announcer voice is off for now (`CONFIG.announcer = false`); the code stays.
-- The fox wears the artist's full snowboard outfit (DECISIONS 99), including goggles and headphones. Medium and High give solid riders a light navy outline that follows the skinned mesh. Low darkens the fox’s grazing edges in its existing material and skips the hull draw. The fox looks downhill while riding and faces the camera on menus. Galaxy and Gold each have independent rider and board rings (DECISIONS 100).
+- The fox wears the artist's full snowboard outfit (DECISIONS 99), including goggles and headphones. Medium and High give solid riders a light navy outline that follows the skinned mesh. Low darkens the fox’s grazing edges in its existing material and skips the hull draw. The fox looks downhill while riding and faces the camera on menus. Galaxy and Gold each have independent rider and board rings (DECISIONS 100). Their jacket finishes, the fox’s snow lighting, and the slower riding tail are in DECISIONS 101–102.
 - The web player is locked to portrait so the UI is identical on every screen.
 - Board spray comes off the tail of the board at any frame rate.
 - Menus and panels use the game's heavy italic display type for headings and numbers. Every striped (primary) button uses the Play button's lettering: heavy italic, all caps, wide letter spacing.

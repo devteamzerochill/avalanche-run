@@ -8,13 +8,10 @@ import { modelGeometry, modelTexture } from './model-data.js';
 import { FoxRig, foxSkinMaterial, foxTextures } from './fox.js';
 import { BOARDS, RIDERS } from '../config.js';
 
-// Premium finishes keep the artist's light and dark paint under the reflected sky.
-export const GALAXY = { uGTime: { value: 0 }, uGPx: { value: 1 / 800 } };
+// Premium board finishes keep the artist's light and dark paint under the reflected sky.
+export const GALAXY = { uGTime: { value: 0 }, uGPx: { value: 1 / 800 }, uSkinMotion: { value: 1 } };
 export const FX = { none: 0, galaxy: 1, gold: 2 };
 const FX_HEAD = `
-#ifndef FX_BODY
-#define FX_BODY 1.0
-#endif
 varying vec3 vFinishPosition;
 uniform float uFx;
 uniform float uGTime;
@@ -74,13 +71,12 @@ void main() {
       vec2 space = surface * 4.5 + reflected.xz * 0.32;
       vec3 nebula = galaxyNebula(space);
       float stars = galaxyStars(space * 3.7, 0.60) + 0.46 * galaxyStars(space * 7.1 + 10.0, 0.72);
-      diffuseColor.rgb = mix(diffuseColor.rgb, nebula * (0.28 + 1.48 * detail), FX_BODY);
+      diffuseColor.rgb = nebula * (0.28 + 1.48 * detail);
       vec3 shine = nebula * (0.04 + 0.15 * sky) + vec3(0.23, 0.14, 0.48) * fresnel;
       shine += vec3(0.75, 0.84, 1.0) * stars * 0.96 + vec3(0.68, 0.63, 0.92) * spec;
-      totalEmissiveRadiance += FX_BODY * shine;
+      totalEmissiveRadiance += shine;
     } else {
-      // A dark horizon between the cool sky and bright snow reflections bends
-      // around cheeks, sleeves and boots as the camera moves. Seams stay dark.
+      // The dark horizon between sky and snow follows the curved deck.
       vec3 bronze = vec3(0.075, 0.023, 0.005);
       vec3 alloy = mix(bronze, vec3(0.42, 0.19, 0.023), detail);
       diffuseColor.rgb = alloy * 0.54;
@@ -303,7 +299,7 @@ export class Rider {
     if (!this.ghost) {
       const tex = foxTextures();
       for (const part of ['fur', 'eye', 'outfit']) {
-        this.mats[part] = foxSkinMaterial(fxMaterial(new THREE.MeshLambertMaterial({ map: tex[part] })), part);
+        this.mats[part] = foxSkinMaterial(new THREE.MeshLambertMaterial({ map: tex[part] }), part, GALAXY);
       }
       this.mats.deck = deckMaterial(board.deckMap);
       this.mats.stripe = fxMaterial(new THREE.MeshLambertMaterial({
@@ -324,6 +320,7 @@ export class Rider {
     this.fox = new FoxRig(this.ghostMat || [this.mats.fur, this.mats.eye, this.mats.outfit], FOX_SCALE);
     this.body.add(this.fox.root);
     this.tailPose = this.fox.tail.map(() => [0, 0]);
+    this.tailPhase = 0;
     const V = () => new THREE.Vector3();
     this.v = { up: V(), shoulder: V(), old: V() };
     this.targets = {
@@ -347,13 +344,13 @@ export class Rider {
         _c2.set(b);
         return Math.abs(_c1.r - _c2.r) + Math.abs(_c1.g - _c2.g) + Math.abs(_c1.b - _c2.b) < 0.2;
       };
-      for (const part of ['fur', 'eye', 'outfit']) m[part].userData.fx.value = fx;
       const fur = m.fur.userData.tint;
-      fur.uTint.value = tint;
+      fur.uTint.value = fx === FX.gold ? 1 : tint;
       fur.uKeep.value.set(near(rider.fur, RIDERS[0].fur) ? 1 : 0, near(rider.cream, RIDERS[0].cream) ? 1 : 0);
       fur.uFur.value.set(rider.fur);
       fur.uCream.value.set(rider.cream);
       const outfit = m.outfit.userData.tint;
+      outfit.uFinish.value = fx;
       outfit.uTint.value = tint;
       outfit.uJacket.value.set(rider.hoodie);
       outfit.uPants.value.set(rider.shorts);
@@ -491,14 +488,23 @@ export class Rider {
       p.fy -= Math.max(0, lean) * 0.5;
       p.ry -= Math.max(0, -lean) * 0.5;
     }
-    // Tail: streams uphill with speed, wags at rest, whips in the air.
-    const sp = s.mode === 'idle' || s.mode === 'cheer' ? 0 : s.speed01 || 0;
-    const wag = s.mode === 'idle' || s.mode === 'cheer' ? 0.35 : s.air ? 0.25 : 0.1;
-    const rate = s.mode === 'cheer' ? 9 : s.air ? 11 : 4 + sp * 4;
+    // Integrate the phase so a boost or a landing can't skip part of a wag.
+    const greeting = name === 'idle' || name === 'cheer';
+    const sp = greeting ? 0 : s.speed01 || 0;
+    const rate = greeting ? (name === 'cheer' ? 9 : 4) : 2.9 - 1.2 * sp;
+    this.tailPhase = (this.tailPhase + dt * rate) % (2 * Math.PI);
+    const wag = greeting ? 0.35 : s.wipe ? 0 : (0.095 - 0.069 * sp) * (s.air ? 1.3 : 1);
+    const carve = s.wipe ? 0 : this.lean;
     for (let i = 0; i < this.tailPose.length; i++) {
-      const ph = this.time * rate - i * 0.9;
-      this.tailPose[i][0] = (i === 0 ? 0.1 + sp * 0.85 - this.lean * 0.6 : sp * 0.12) + Math.sin(ph) * wag * (i === 0 ? 0.62 : 1.2);
-      this.tailPose[i][1] = -sp * 0.28 + Math.cos(ph) * wag * 0.5;
+      const ph = this.tailPhase - i * 0.9;
+      const flex = greeting ? (i === 0 ? 0.62 : 1.2) : 0.2 + i * 0.3;
+      const stream = i === 0 ? 0.1 + sp * 0.85 - carve * 0.4 : sp * 0.12 - carve * 0.07;
+      const swing = stream + Math.sin(ph) * wag * flex;
+      const curl = -sp * 0.28 + Math.cos(ph) * wag * (greeting ? 0.5 : flex * 0.45);
+      // The tail base follows a carve first, with a little more drag toward its tip.
+      const follow = greeting ? 1 : 1 - Math.exp(-dt * (11 - 1.5 * i));
+      this.tailPose[i][0] += (swing - this.tailPose[i][0]) * follow;
+      this.tailPose[i][1] += (curl - this.tailPose[i][1]) * follow;
     }
     this.solve();
     p.hy -= wob;

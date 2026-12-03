@@ -22,6 +22,15 @@ const boneIndex = new Map(bones.map((b, i) => [b.props[0], i]));
 const metres = new Matrix4().makeScale(0.01, 0.01, 0.01);
 const bind = new Map();
 const keep = new Set(['Boots', 'Gloves', 'Googles', 'Headphones', 'Pants', 'Torso', 'AR_Fox_Head', 'AR_Fox_Ears', 'AR_Fox_Tail', 'AR_Fox_Pupil', 'AR_Fox_Sclera']);
+const uniformParts = { Boots: 8, Gloves: 16, Pants: 128, Torso: 255 };
+function garmentPart(name, u) {
+  // On both headgear meshes the artist placed the front face on its own UV
+  // island at the right of the outfit atlas. All accessory IDs stay below 64,
+  // where the ordinary shop skins preserve the original paint.
+  if (name === 'Googles') return u > 0.75 ? 32 : 24; // lens, frame/strap
+  if (name === 'Headphones') return u > 0.75 ? 48 : 40; // outer cups, pads/headband
+  return uniformParts[name] ?? 0;
+}
 const out = { pos: [], nor: [], uv: [], idx: [] };
 const si = [], sw = [], garment = [], groups = [];
 const images = new Map();
@@ -57,7 +66,7 @@ for (const material of ['fur', 'eye', 'outfit']) {
     const offset = out.pos.length / 3;
     for (const k of ['pos', 'nor', 'uv']) out[k].push(...data[k]);
     for (const i of data.idx) out.idx.push(i + offset);
-    for (const cp of data.points) {
+    for (const [vertex, cp] of data.points.entries()) {
       const w = (weights[cp] ?? []).sort((a,b) => b[1] - a[1]).slice(0,4);
       const sum = w.reduce((total, item) => total + item[1], 0);
       if (!(sum > 0)) throw new Error('unweighted vertex in ' + name);
@@ -67,7 +76,7 @@ for (const material of ['fur', 'eye', 'outfit']) {
         si.push(w[k]?.[0] ?? 0);
         sw.push(bytes[k] ?? 0);
       }
-      garment.push(name === 'Torso' ? 255 : name === 'Pants' ? 128 : 0);
+      garment.push(garmentPart(name, data.uv[vertex * 2]));
     }
   }
   groups.push([start, out.idx.length - start, material]);
