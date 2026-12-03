@@ -33,7 +33,7 @@
       <div class="rh-near"><span id="rhAhead"></span><span id="rhBehind"></span></div>
     </div>
     <div id="meter"><div id="meterFill"></div><div id="meterRider"></div><span data-i18n="hud.avalanche"></span></div>
-    <div id="mirror"><b>!</b></div>
+    <div id="mirror"><b>!</b><span class="march" aria-hidden="true"><i></i></span></div>
     <div id="feed"></div>
     <div id="combo"></div>
     <div id="banner"><div id="bannerBig"></div><div id="bannerSmall"></div></div>
@@ -50,6 +50,7 @@
   </div>
 
   <div id="title" class="screen">
+    <div class="tband" aria-hidden="true"><i></i></div>
     <div class="title-top">
       <div class="chip" id="tDaily"></div>
       <button id="tAccount" class="chip acct hidden" data-ui></button>
@@ -57,46 +58,62 @@
       <div class="chip gold">❄ <b id="tFlakes">0</b></div>
     </div>
     <div class="logo" role="img" aria-label="Avalanche Run">
-      <svg viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg">
+      <div class="lg-art">
+        <svg class="lg-shadow" viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><use href="#lgPeakG"/><use href="#lgPuffsG"/><use href="#lgArc"/><use href="#lgStreaksG"/><use href="#lgTopG"/></svg>
+        <svg class="lg-base" viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg">
         <defs>
+          <g id="lgPuffsG" fill="#fff" stroke="#14182a" stroke-width="5"><circle cx="92" cy="206" r="30"/><circle cx="132" cy="176" r="36"/><circle cx="180" cy="198" r="30"/><circle cx="60" cy="238" r="24"/><circle cx="118" cy="232" r="34"/><circle cx="168" cy="240" r="26"/><circle cx="548" cy="214" r="26"/><circle cx="584" cy="238" r="22"/><circle cx="516" cy="240" r="24"/></g>
+          <g id="lgStreaksG" stroke-linecap="round" stroke-width="9"><path d="M18 196h70" stroke="#35d6ff"/><path d="M0 232h96" stroke="#fff"/><path d="M30 268h62" style="stroke:var(--reward)"/></g>
           <linearGradient id="lgGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--lg-a,#fff789)"/><stop offset=".5" style="stop-color:var(--lg-b,#ffd21e)"/><stop offset="1" style="stop-color:var(--lg-c,#ff7a1e)"/></linearGradient>
           <linearGradient id="lgPeak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fb4ff"/><stop offset="1" stop-color="#1b4fd6"/></linearGradient>
           <linearGradient id="lgRibbon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--lg-r1,#ff5470)"/><stop offset="1" style="stop-color:var(--lg-r2,#e01846)"/></linearGradient>
           <clipPath id="lgRunClip"><text x="322" y="296" text-anchor="middle" textLength="430" lengthAdjust="spacingAndGlyphs" class="lg-run">RUN</text></clipPath>
         </defs>
         <!-- peak with the avalanche breaking off it -->
-        <g class="lg-peak">
+        <g class="lg-peak" id="lgPeakG">
           <path d="M150 262 L318 22 L372 96 L404 62 L520 262 Z" fill="url(#lgPeak)" stroke="#14182a" stroke-width="7" stroke-linejoin="round"/>
           <path d="M318 22 L372 96 L404 62 L436 118 L410 138 L384 112 L356 146 L326 110 L296 142 L270 92 Z" fill="#fff" stroke="#14182a" stroke-width="5" stroke-linejoin="round"/>
         </g>
-        <g class="lg-puffs" fill="#fff" stroke="#14182a" stroke-width="5">
-          <circle cx="92" cy="206" r="30"/><circle cx="132" cy="176" r="36"/><circle cx="180" cy="198" r="30"/><circle cx="60" cy="238" r="24"/><circle cx="118" cy="232" r="34"/><circle cx="168" cy="240" r="26"/>
-          <circle cx="548" cy="214" r="26"/><circle cx="584" cy="238" r="22"/><circle cx="516" cy="240" r="24"/>
-        </g>
-        <path d="M70 238a34 34 0 0 1 60 -30a40 40 0 0 1 62 14" fill="none" stroke="#bfe0ff" stroke-width="6" stroke-linecap="round"/>
-        <!-- speed streaks -->
-        <g class="lg-streaks" stroke-linecap="round" stroke-width="9">
-          <path d="M18 196h70" stroke="#35d6ff"/><path d="M0 232h96" stroke="#fff"/><path d="M30 268h62" style="stroke:var(--reward)"/>
-        </g>
-        <!-- ribbon -->
-        <g transform="rotate(-4 320 96)">
-          <path d="M62 62h516l-22 36l22 36h-516l22 -36z" style="fill:var(--lg-r3,#a80f34)" stroke="#14182a" stroke-width="6" stroke-linejoin="round"/>
-          <path d="M96 50h448l14 84h-476z" fill="url(#lgRibbon)" stroke="#14182a" stroke-width="7" stroke-linejoin="round"/>
-          <path d="M104 60h432" style="stroke:var(--lg-r4,#ff9db0)" stroke-width="5" stroke-linecap="round"/>
-          <text x="320" y="116" text-anchor="middle" textLength="408" lengthAdjust="spacingAndGlyphs" class="lg-word">AVALANCHE</text>
-        </g>
-        <!-- RUN -->
-        <g transform="rotate(-4 320 240)">
-          <text x="328" y="308" text-anchor="middle" textLength="430" lengthAdjust="spacingAndGlyphs" class="lg-run" fill="#14182a" stroke="#14182a" stroke-width="20" stroke-linejoin="round">RUN</text>
-          <text x="322" y="296" text-anchor="middle" textLength="430" lengthAdjust="spacingAndGlyphs" class="lg-run" fill="url(#lgGold)" stroke="#14182a" stroke-width="16" stroke-linejoin="round" paint-order="stroke">RUN</text>
-          <g clip-path="url(#lgRunClip)">
-            <path d="M80 140h500v52q-22 26 -44 0q-20 -22 -40 4q-24 30 -50 -2q-18 -22 -40 2q-26 28 -52 -2q-20 -22 -42 4q-24 28 -50 -2q-22 -24 -44 2q-28 30 -58 -4q-20 -22 -40 -2z" fill="#fff"/>
-            <path d="M80 268h500v40h-500z" style="fill:var(--lg-d,#ff5a1e)" opacity=".35"/>
+        </svg>
+        <!-- puffs and streaks: each its own small layer, so moving one never redraws the logo -->
+        <svg class="lg-puff" viewBox="58 172 68 68" xmlns="http://www.w3.org/2000/svg" style="left:9.062%;top:50.59%;width:10.62%;height:20%;animation-delay:0s"><circle cx="92" cy="206" r="30" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="92 136 80 80" xmlns="http://www.w3.org/2000/svg" style="left:14.37%;top:40%;width:12.5%;height:23.53%;animation-delay:0.6s"><circle cx="132" cy="176" r="36" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="146 164 68 68" xmlns="http://www.w3.org/2000/svg" style="left:22.81%;top:48.24%;width:10.62%;height:20%;animation-delay:1.2s"><circle cx="180" cy="198" r="30" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="32 210 56 56" xmlns="http://www.w3.org/2000/svg" style="left:5%;top:61.76%;width:8.75%;height:16.47%;animation-delay:0.6s"><circle cx="60" cy="238" r="24" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="80 194 76 76" xmlns="http://www.w3.org/2000/svg" style="left:12.5%;top:57.06%;width:11.88%;height:22.35%;animation-delay:0s"><circle cx="118" cy="232" r="34" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="138 210 60 60" xmlns="http://www.w3.org/2000/svg" style="left:21.56%;top:61.76%;width:9.375%;height:17.65%;animation-delay:1.2s"><circle cx="168" cy="240" r="26" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="518 184 60 60" xmlns="http://www.w3.org/2000/svg" style="left:80.94%;top:54.12%;width:9.375%;height:17.65%;animation-delay:0s"><circle cx="548" cy="214" r="26" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="558 212 52 52" xmlns="http://www.w3.org/2000/svg" style="left:87.19%;top:62.35%;width:8.125%;height:15.29%;animation-delay:0.6s"><circle cx="584" cy="238" r="22" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-puff" viewBox="488 212 56 56" xmlns="http://www.w3.org/2000/svg" style="left:76.25%;top:62.35%;width:8.75%;height:16.47%;animation-delay:1.2s"><circle cx="516" cy="240" r="24" fill="#fff" stroke="#14182a" stroke-width="5"/></svg>
+        <svg class="lg-arc" viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg">
+        <path id="lgArc" d="M70 238a34 34 0 0 1 60 -30a40 40 0 0 1 62 14" fill="none" stroke="#bfe0ff" stroke-width="6" stroke-linecap="round"/>
+        </svg>
+        <svg class="lg-streak" viewBox="-5 191 106 10" xmlns="http://www.w3.org/2000/svg" style="left:-0.7812%;top:56.18%;width:16.56%;height:2.941%;animation-delay:0s"><path d="M18 196h70" stroke="#35d6ff" stroke-width="9" stroke-linecap="round"/></svg>
+        <svg class="lg-streak" viewBox="-5 227 106 10" xmlns="http://www.w3.org/2000/svg" style="left:-0.7812%;top:66.76%;width:16.56%;height:2.941%;animation-delay:0.25s"><path d="M0 232h96" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>
+        <svg class="lg-streak" viewBox="-5 263 106 10" xmlns="http://www.w3.org/2000/svg" style="left:-0.7812%;top:77.35%;width:16.56%;height:2.941%;animation-delay:0.5s"><path d="M30 268h62" style="stroke:var(--reward)" stroke-width="9" stroke-linecap="round"/></svg>
+        <svg class="lg-top" viewBox="0 0 640 340" xmlns="http://www.w3.org/2000/svg">
+          <g id="lgTopG">
+          <!-- ribbon -->
+          <g transform="rotate(-4 320 96)">
+            <path d="M62 62h516l-22 36l22 36h-516l22 -36z" style="fill:var(--lg-r3,#a80f34)" stroke="#14182a" stroke-width="6" stroke-linejoin="round"/>
+            <path d="M96 50h448l14 84h-476z" fill="url(#lgRibbon)" stroke="#14182a" stroke-width="7" stroke-linejoin="round"/>
+            <path d="M104 60h432" style="stroke:var(--lg-r4,#ff9db0)" stroke-width="5" stroke-linecap="round"/>
+            <text x="320" y="116" text-anchor="middle" textLength="408" lengthAdjust="spacingAndGlyphs" class="lg-word">AVALANCHE</text>
           </g>
-          <path d="M108 322q214 26 428 -6" fill="none" stroke="#14182a" stroke-width="15" stroke-linecap="round"/>
-          <path d="M108 322q214 26 428 -6" fill="none" style="stroke:var(--lg-u,#35d6ff)" stroke-width="8" stroke-linecap="round"/>
-        </g>
-      </svg>
+          <!-- RUN -->
+          <g transform="rotate(-4 320 240)">
+            <text x="328" y="308" text-anchor="middle" textLength="430" lengthAdjust="spacingAndGlyphs" class="lg-run" fill="#14182a" stroke="#14182a" stroke-width="20" stroke-linejoin="round">RUN</text>
+            <text x="322" y="296" text-anchor="middle" textLength="430" lengthAdjust="spacingAndGlyphs" class="lg-run" fill="url(#lgGold)" stroke="#14182a" stroke-width="16" stroke-linejoin="round" paint-order="stroke">RUN</text>
+            <g clip-path="url(#lgRunClip)">
+              <path d="M80 140h500v52q-22 26 -44 0q-20 -22 -40 4q-24 30 -50 -2q-18 -22 -40 2q-26 28 -52 -2q-20 -22 -42 4q-24 28 -50 -2q-22 -24 -44 2q-28 30 -58 -4q-20 -22 -40 -2z" fill="#fff"/>
+              <path d="M80 268h500v40h-500z" style="fill:var(--lg-d,#ff5a1e)" opacity=".35"/>
+            </g>
+            <path d="M108 322q214 26 428 -6" fill="none" stroke="#14182a" stroke-width="15" stroke-linecap="round"/>
+            <path d="M108 322q214 26 428 -6" fill="none" style="stroke:var(--lg-u,#35d6ff)" stroke-width="8" stroke-linecap="round"/>
+          </g>
+          </g>
+        </svg>
+      </div>
     </div>
     <p class="tag" data-i18n="title.tag"></p>
     <div class="bests">
@@ -128,7 +145,7 @@
 
   <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" class="overlay hidden" data-ui>
     <div class="card">
-      <div class="card-head"><h2 id="panelTitle" tabindex="-1"></h2><button id="panelClose" class="icon-btn x" data-ui aria-label="Close" data-label="ui.close">✕</button></div>
+      <div class="card-head"><h2 id="panelTitle" tabindex="-1"></h2><button id="panelClose" class="icon-btn x" data-ui aria-label="Close" data-label="ui.close">✕</button><span class="march" aria-hidden="true"><i></i></span></div>
       <div id="panelBody" class="card-body"></div>
     </div>
   </div>

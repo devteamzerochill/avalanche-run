@@ -81,10 +81,10 @@ export class UI {
     // for one frame once the intro has played, so it is drawn again.
     const logo = document.querySelector('.logo');
     if (logo) logo.addEventListener('animationend', () => {
-      const svg = logo.querySelector('svg');
-      svg.style.display = 'none';
-      void svg.getBoundingClientRect();
-      requestAnimationFrame(() => { svg.style.display = ''; });
+      const art = logo.querySelector('.lg-art');
+      art.style.display = 'none';
+      void art.getBoundingClientRect();
+      requestAnimationFrame(() => { art.style.display = ''; });
     }, { once: true });
     this.panelName = '';
     this.shopTab = 'rider';
