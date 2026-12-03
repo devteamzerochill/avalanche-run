@@ -39,11 +39,11 @@ export function foxTextures() {
   return model();
 }
 
-// The star print is laid out in the jacket's UVs, so the ink follows each
-// panel through a pose and darkens with the folds painted by the artist.
+// Each atlas anchors its stars through every pose. Fur carries a few softer
+// marks; the jacket's brighter ink takes its shading from the painted folds.
 const STAR_PRINT = `
-vec3 starPrint(vec3 cloth, vec2 uv, float fold) {
-  vec2 p = uv * 11.0;
+vec3 starPrint(vec3 base, vec2 uv, float shade, bool fur) {
+  vec2 p = uv * (fur ? 8.0 : 11.0);
   vec2 cell = floor(p);
   float seed = fract(sin(dot(cell, vec2(23.13, 71.43))) * 43758.5453);
   vec2 center = 0.30 + 0.40 * fract(seed * vec2(17.36, 43.85));
@@ -52,7 +52,7 @@ vec3 starPrint(vec3 cloth, vec2 uv, float fold) {
   float radius = mix(0.14, 0.24, seed);
   float distanceToEye = length(vViewPosition);
   float feather = min(0.11, 0.025 + 0.005 * distanceToEye);
-  float mark = (1.0 - smoothstep(radius - feather, radius + feather, shape)) * step(0.39, seed);
+  float mark = (1.0 - smoothstep(radius - feather, radius + feather, shape)) * step(fur ? 0.65 : 0.39, seed);
   mark *= 1.0 - smoothstep(13.0, 28.0, distanceToEye);
   vec3 ink = mix(vec3(0.33, 0.24, 0.61), vec3(0.60, 0.73, 0.87), step(0.76, seed));
   if (uSkinMotion > 0.0 && mark > 0.0) {
@@ -62,7 +62,7 @@ vec3 starPrint(vec3 cloth, vec2 uv, float fold) {
     float twinkle = smoothstep(0.18, 0.96, 0.5 + 0.5 * sin(phase));
     ink = mix(ink * 0.56, mix(ink, vec3(0.90, 0.95, 1.0), 0.74), twinkle);
   }
-  return mix(cloth, ink * fold, mark);
+  return mix(base, ink * shade, mark * (fur ? 0.36 : 1.0));
 }`;
 
 // The FBX converter assigns a garment ID per source mesh and hardware piece.
@@ -82,7 +82,7 @@ const FINISH_OUTFIT = `
       vec3 jacketDye = gold ? vec3(0.46, 0.245, 0.037) : vec3(0.025, 0.045, 0.125);
       vec3 pantsDye = gold ? vec3(0.155, 0.094, 0.035) : vec3(0.018, 0.025, 0.055);
       vec3 cloth = (jacket ? jacketDye : pantsDye) * fold;
-      if (jacket && !gold) cloth = starPrint(cloth, vMapUv, fold);
+      if (jacket && !gold) cloth = starPrint(cloth, vMapUv, fold, false);
       vec3 piping = gold ? vec3(0.67, 0.42, 0.12) : vec3(0.23, 0.18, 0.48);
       cloth = mix(cloth, piping * fold, warm);
       float emblem = (1.0 - warm) * smoothstep(0.31, 0.65, lum);
@@ -132,7 +132,12 @@ export function foxSkinMaterial(m, part, animation) {
   const recolour = {
     fur: `
     vec2 mask = texture2D(uMask, vMapUv).rg * (1.0 - uKeep);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uFur * (lum / uLum.x), mask.r);
+    float shade = lum / uLum.x;
+    vec3 fur = uFur * shade;
+    if (uFinish > 0.5 && mask.r > 0.0) {
+      fur = starPrint(fur, vMapUv, min(shade, 1.3), true);
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, fur, mask.r);
     diffuseColor.rgb = mix(diffuseColor.rgb, uCream * (lum / uLum.y), mask.g);`,
     outfit: `
     vec3 paint = diffuseColor.rgb;
@@ -173,14 +178,17 @@ void main() {`);
   #include <opaque_fragment>`);
     if (recolour) {
       Object.assign(shader.uniforms, u);
+      shader.uniforms.uGTime = animation.uGTime;
+      shader.uniforms.uSkinMotion = animation.uSkinMotion;
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uFinish, uGTime, uSkinMotion;
+${STAR_PRINT}
+void main() {`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   if (uTint > 0.5) {
     float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));${recolour}
   }`);
     }
     if (part === 'outfit') {
-      shader.uniforms.uGTime = animation.uGTime;
-      shader.uniforms.uSkinMotion = animation.uSkinMotion;
       shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float aGarment;
 varying float vGarment, vGoldPath;
 void main() {
@@ -188,8 +196,6 @@ void main() {
   vGoldPath = dot(position, vec3(0.57, 0.94, 0.40));`);
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `varying float vGarment, vGoldPath;
-uniform float uFinish, uGTime, uSkinMotion;
-${STAR_PRINT}
 void main() {
   float polish = 0.0;
   float glass = 0.0;`)

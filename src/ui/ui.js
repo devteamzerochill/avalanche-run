@@ -1474,6 +1474,7 @@ export class UI {
             <path d="M12 5 24 17 16 27ZM48 5 36 17 44 27Z" fill="${it.fur}"/>
             <path d="M15 11 21 18 16 22ZM45 11 39 18 44 22Z" fill="${it.cream}"/>
             <ellipse cx="30" cy="26" rx="16" ry="14" fill="${it.fur}"/>
+            ${galaxy ? '<path d="m28 13 .6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z" fill="#e8e1ff"/>' : ''}
             <path d="M14 28Q30 38 46 28Q42 40 30 41Q18 40 14 28Z" fill="${it.cream}"/>
             <path d="M13 25C12 6 48 6 47 25" fill="none" stroke="${gold ? '#342c27' : gear}" stroke-width="5"/>
             <rect x="9" y="20" width="9" height="14" rx="4" fill="${gear}"/>

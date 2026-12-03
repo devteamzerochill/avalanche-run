@@ -345,8 +345,10 @@ export class Rider {
         return Math.abs(_c1.r - _c2.r) + Math.abs(_c1.g - _c2.g) + Math.abs(_c1.b - _c2.b) < 0.2;
       };
       const fur = m.fur.userData.tint;
-      fur.uTint.value = fx === FX.gold ? 1 : tint;
-      fur.uKeep.value.set(near(rider.fur, RIDERS[0].fur) ? 1 : 0, near(rider.cream, RIDERS[0].cream) ? 1 : 0);
+      fur.uTint.value = fx ? 1 : tint;
+      fur.uFinish.value = fx === FX.galaxy ? 1 : 0;
+      if (fx === FX.galaxy) fur.uKeep.value.set(0, 0);
+      else fur.uKeep.value.set(near(rider.fur, RIDERS[0].fur) ? 1 : 0, near(rider.cream, RIDERS[0].cream) ? 1 : 0);
       fur.uFur.value.set(rider.fur);
       fur.uCream.value.set(rider.cream);
       const outfit = m.outfit.userData.tint;

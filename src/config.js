@@ -302,7 +302,7 @@ export const RIDERS = [
   { id: 'blush', cost: 1000, fur: '#E8642A', cream: '#FFF3E6', hoodie: '#E8457A', trim: '#3FD0F5', shorts: '#2B2140', shortsTrim: '#3FD0F5', glove: '#2B2140', gear: '#3FD0F5' },
   { id: 'frost', cost: 5000, fur: '#EEF4FA', cream: '#FFFFFF', hoodie: '#3FD0F5', trim: '#16406B', shorts: '#16406B', shortsTrim: '#F07A1E', glove: '#16406B', gear: '#F07A1E' },
   // Shards shop (DECISIONS 68): `shards` is the price in Shards (cost -1: never for snowflakes); `fx` a material effect.
-  { id: 'galaxy', cost: -1, shards: 1500, fx: 'galaxy', fur: '#E8622A', cream: '#FFF3E6', hoodie: '#1A1240', trim: '#B57CFF', shorts: '#120C2E', shortsTrim: '#FF7AD9', glove: '#120C2E', gear: '#5EE7FF' },
+  { id: 'galaxy', cost: -1, shards: 1500, fx: 'galaxy', fur: '#8067CA', cream: '#E5DBFF', hoodie: '#1A1240', trim: '#B57CFF', shorts: '#120C2E', shortsTrim: '#FF7AD9', glove: '#120C2E', gear: '#5EE7FF' },
   { id: 'gold', cost: -1, shards: 1500, fx: 'gold', fur: '#E8B530', cream: '#FFE9A8', hoodie: '#C8901E', trim: '#FFE07A', shorts: '#9A6A12', shortsTrim: '#FFE07A', glove: '#9A6A12', gear: '#FFF1B8' },
   { id: 'yeti', cost: -1, fur: '#5E6B7D', cream: '#F4F7FB', hoodie: '#F4F7FB', trim: '#7A5CFF', shorts: '#DDE7F0', shortsTrim: '#7A5CFF', glove: '#7A5CFF', gear: '#7A5CFF' },
 ];
