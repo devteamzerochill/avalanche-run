@@ -83,15 +83,13 @@ export const INK = '#14182a';
 const OUT_VERT = /* glsl */ `
 uniform float uWidth;
 varying float vDepth;
+#include <skinning_pars_vertex>
 void main() {
-  vec3 p = position + normal * uWidth;
-  #ifdef USE_INSTANCING
-  vec4 mv = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
-  #else
-  vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  #endif
-  vDepth = -mv.z;
-  gl_Position = projectionMatrix * mv;
+  vec3 transformed = position + normal * uWidth;
+  #include <skinbase_vertex>
+  #include <skinning_vertex>
+  #include <project_vertex>
+  vDepth = -mvPosition.z;
 }`;
 const OUT_FRAG = /* glsl */ `
 uniform vec3 uInk;
@@ -278,9 +276,7 @@ export class Props {
       const data = PROP_MODELS[source];
       add(name, modelGeometry(data), new THREE.MeshLambertMaterial({ map: modelTexture(data.map) }), count, 0, width);
     };
-    const farPineMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     art('pine', 'pine', 90);
-    add('pineFar', modelGeometry(PROP_MODELS.pine.far), farPineMat, 90);
     art('boulder', 'rock', 70, 0.022);
     add('pillar', pillarGeo(), iceMat, 10, 0, 0.05);
     art('log', 'log', 40, 0.018);
@@ -291,7 +287,14 @@ export class Props {
     add('cflag', flagGeo(), lambert(), 12);
     add('gate', gateGeo(), lambert({ side: THREE.DoubleSide }), 3, 0, 0.029);
     add('bump', new THREE.SphereGeometry(1, 8, 5), new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: toonRamp() }), 280);
-    art('flake', 'coin', 240, 0.020);
+    // An unlit share of the painted gold keeps the embossed face legible
+    // when it spins away from the sun or passes under the storm lighting.
+    const coinMap = modelTexture(PROP_MODELS.coin.map);
+    const coinMat = new THREE.MeshPhongMaterial({
+      map: coinMap, emissive: '#ffe3a2', emissiveMap: coinMap, emissiveIntensity: 0.75,
+      specular: '#ffe2a6', shininess: 22,
+    });
+    add('flake', modelGeometry(PROP_MODELS.coin), coinMat, 240, 0, 0.014);
 
     // Ground decals.
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -379,7 +382,10 @@ export class Props {
     add('crevasse', flat, new THREE.ShaderMaterial({ uniforms: this.crevUniforms, vertexShader: CREV_VERT, fragmentShader: CREV_FRAG, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 8, 1);
 
     // Off-piste dressing.
-    add('sPine', modelGeometry(PROP_MODELS.pine2.far), farPineMat, 240);
+    const pineCards = PROP_MODELS.pine2.cards;
+    add('sPine', modelGeometry(pineCards), new THREE.MeshLambertMaterial({
+      map: modelTexture(pineCards.map), alphaTest: 0.35,
+    }), 240);
     art('sPineNear', 'pine2', 240);
     art('sRock', 'cluster', 60);
     add('sSerac', seracGeo(), iceMat, 70, 0, 0.025);
@@ -463,10 +469,10 @@ export class Props {
           continue;
         }
         const sink = kind === 'sPine' ? 0.15 : 0.3 * it.s;
-        // Off-piste trees also have lateral distance from the camera's lane.
         const z = dist - it.d;
-        const near = it.x * it.x + z * z < 34 * 34;
-        const batch = kind === 'sPine' && near ? 'sPineNear' : kind;
+        // Distance from the piste edge is fixed for the life of each tree.
+        // Inner trees keep their 3D branches as the rider passes them.
+        const batch = kind === 'sPine' && Math.abs(it.x) < 11.8 ? 'sPineNear' : kind;
         this.put(batch, it.x, y - sink, z, it.s, kind === 'sPine' ? it.s : it.s * 0.9, it.s, it.yaw);
       }
     }
@@ -507,7 +513,7 @@ export class Props {
         if (e.y < 1.6) this.put('shadow', e.x, y + 0.03, z, 1.1, 1, 1.1, 0);
       } else if (kind === 'pine') {
         const s = e.r / 1.1;
-        this.put(Math.abs(z) < 44 ? 'pine' : 'pineFar', e.x, y - 0.1, z, s, s, s, e.id * 1.7);
+        this.put('pine', e.x, y - 0.1, z, s, s, s, e.id * 1.7);
         this.put('shadow', e.x + 0.5, y + 0.03, z - 0.4, e.r * 3.6, 1, e.r * 3.6, 0);
         if (this.colorblind) this.put('cross', e.x, y + 0.05, z, e.r * 2.6, 1, e.r * 2.6, 0);
       } else if (kind === 'boulder') {

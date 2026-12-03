@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Box3, BufferGeometry, Float32BufferAttribute, Matrix4, Vector3 } from '../vendor/three.module.min.js';
+import { Box3, Matrix4, Ray, Vector3 } from '../vendor/three.module.min.js';
 import { readFbx, meshArrays } from './fbx.mjs';
 import { packMesh, pixels, texture, writeModel } from './model-output.mjs';
 
@@ -31,6 +31,25 @@ function fit(bounds, width, height, depth, offsetY) {
     .multiply(new Matrix4().makeTranslation(-center.x, -offsetY, -center.z));
 }
 
+// Probe the riding surface instead of measuring the highest decorative vertex.
+function checkRamp({ pos, idx }) {
+  const down = new Vector3(0, -1, 0);
+  const vertices = Array.from({ length: pos.length / 3 }, (_, i) => new Vector3().fromArray(pos, i * 3));
+  const hit = new Vector3();
+  function height(x, z) {
+    const ray = new Ray(new Vector3(x, 2, z), down);
+    let top = -Infinity;
+    for (let i = 0; i < idx.length; i += 3) {
+      if (ray.intersectTriangle(vertices[idx[i]], vertices[idx[i + 1]], vertices[idx[i + 2]], false, hit)) top = Math.max(top, hit.y);
+    }
+    return top;
+  }
+  for (const x of [-0.25, 0, 0.25]) {
+    const approach = height(x, 0.35), lip = height(x, -0.25);
+    if (!Number.isFinite(approach) || !(lip - approach > 0.5)) throw new Error('ramp surface must rise downhill (towards -Z)');
+  }
+}
+
 function boundsOf(model, geo, matrix) {
   const box = new Box3();
   const v = new Vector3();
@@ -39,51 +58,78 @@ function boundsOf(model, geo, matrix) {
   return box;
 }
 
-// Distant trees use the same silhouette and paint in a small vertex-coloured
-// mesh. Weld nearby positions and omit triangles that collapse into a line.
-function farPine(model, map) {
-  const { pos, uv, idx } = model;
-  const clusters = new Map(), remap = [];
-  const grid = [2.8 / 3.5, 5 / 5.6, 2.8 / 3.5];
-  const linear = (c) => c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  for (let i = 0; i < pos.length / 3; i++) {
-    const point = pos.slice(i * 3, i * 3 + 3);
-    const key = point.map((x, k) => Math.round(x * grid[k])).join(',');
-    if (!clusters.has(key)) clusters.set(key, { index: clusters.size, pos: [0, 0, 0], colors: [0, 0, 0], n: 0 });
-    const cell = clusters.get(key);
-    const u = Math.max(0, Math.min(map.w - 1, Math.floor(uv[i * 2] * map.w)));
-    const v = Math.max(0, Math.min(map.h - 1, Math.floor((1 - uv[i * 2 + 1]) * map.h)));
-    const texel = (v * map.w + u) * 3;
-    for (let k = 0; k < 3; k++) {
-      cell.pos[k] += point[k];
-      cell.colors[k] += linear(map.rgb[texel + k]);
+// Bake four orthographic views of the painted tree for the off-piste rows.
+// The empty pixels preserve the branch gaps, even when a tree is only a few
+// pixels tall. Bake just local shading; biome lights and fog still apply.
+function pineCards(model, map, height) {
+  const views = 4, tileWidth = 128, tileHeight = 256, atlasWidth = views * tileWidth;
+  const rgba = Buffer.alloc(atlasWidth * tileHeight * 4);
+  const depth = new Float32Array(atlasWidth * tileHeight).fill(-Infinity);
+  const cards = { pos: [], nor: [], uv: [], idx: [] };
+  const { pos, nor, uv, idx } = model;
+  const pad = 2;
+  for (let view = 0; view < views; view++) {
+    const angle = view * Math.PI / views;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    let width = 0;
+    const projected = [];
+    for (let i = 0; i < pos.length; i += 3) {
+      const across = pos[i] * cos - pos[i + 2] * sin;
+      width = Math.max(width, 2 * Math.abs(across));
+      projected.push({
+        x: across,
+        y: pad + (1 - pos[i + 1] / height) * (tileHeight - 2 * pad),
+        z: pos[i] * sin + pos[i + 2] * cos,
+      });
     }
-    cell.n++;
-    remap.push(cell.index);
+    for (const p of projected) p.x = pad + (0.5 + p.x / width) * (tileWidth - 2 * pad);
+    for (let face = 0; face < idx.length; face += 3) {
+      const [ia, ib, ic] = idx.slice(face, face + 3);
+      const a = projected[ia], b = projected[ib], c = projected[ic];
+      const det = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+      if (Math.abs(det) < 0.00001) continue;
+      for (let y = Math.floor(Math.min(a.y, b.y, c.y)); y < Math.ceil(Math.max(a.y, b.y, c.y)); y++) {
+        for (let x = Math.floor(Math.min(a.x, b.x, c.x)); x < Math.ceil(Math.max(a.x, b.x, c.x)); x++) {
+          const dx = x + 0.5 - c.x, dy = y + 0.5 - c.y;
+          const wa = ((b.y - c.y) * dx + (c.x - b.x) * dy) / det;
+          const wb = ((c.y - a.y) * dx + (a.x - c.x) * dy) / det;
+          const wc = 1 - wa - wb;
+          if (wa < 0 || wb < 0 || wc < 0) continue;
+          const pixel = y * atlasWidth + view * tileWidth + x;
+          const z = wa * a.z + wb * b.z + wc * c.z;
+          if (z <= depth[pixel]) continue;
+          depth[pixel] = z;
+          const u = wa * uv[ia * 2] + wb * uv[ib * 2] + wc * uv[ic * 2];
+          const v = wa * uv[ia * 2 + 1] + wb * uv[ib * 2 + 1] + wc * uv[ic * 2 + 1];
+          const tx = Math.max(0, Math.min(map.w - 1, Math.floor(u * map.w)));
+          const ty = Math.max(0, Math.min(map.h - 1, Math.floor((1 - v) * map.h)));
+          const ny = wa * nor[ia * 3 + 1] + wb * nor[ib * 3 + 1] + wc * nor[ic * 3 + 1];
+          const shade = 0.87 + 0.13 * Math.max(-1, Math.min(1, ny));
+          // TGA stores BGRA; the first image row is at the top.
+          for (let k = 0; k < 3; k++) rgba[pixel * 4 + k] = Math.round(map.rgb[(ty * map.w + tx) * 3 + 2 - k] * shade * 255);
+          rgba[pixel * 4 + 3] = 255;
+        }
+      }
+    }
+    // Four planes limit diagonal foreshortening to cos(22.5 degrees).
+    // Both sides share the same upward normal so the tree turns evenly in biome light.
+    for (const [side, y] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) {
+      cards.pos.push(cos * side * width, y * height, -sin * side * width);
+      cards.nor.push(0, 1, 0);
+      cards.uv.push((view * tileWidth + pad + (side + 0.5) * (tileWidth - 2 * pad)) / atlasWidth,
+        (pad + y * (tileHeight - 2 * pad)) / tileHeight);
+    }
+    const i = 4 * view;
+    for (const v of [0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0]) cards.idx.push(i + v);
   }
-  const lod = { pos: [], nor: [], uv: [], idx: [], colors: [] };
-  for (const cell of clusters.values()) {
-    lod.pos.push(...cell.pos.map((x) => x / cell.n));
-    lod.colors.push(...cell.colors.map((x) => Math.round(x * 255 / cell.n)));
-  }
-  const seen = new Set();
-  for (let i = 0; i < idx.length; i += 3) {
-    const tri = idx.slice(i, i + 3).map((v) => remap[v]);
-    if (new Set(tri).size < 3) continue;
-    const key = tri.slice().sort((a, b) => a - b).join(',');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    lod.idx.push(...tri);
-  }
-  // Generate normals after welding the vertices.
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new Float32BufferAttribute(lod.pos, 3));
-  geo.setIndex(lod.idx);
-  geo.computeVertexNormals();
-  lod.nor = Array.from(geo.attributes.normal.array);
-  if (lod.idx.length === 0 || lod.idx.length > idx.length / 3) throw new Error('unexpected pine LOD size');
-  console.log('pine LOD: ' + idx.length / 3 + ' to ' + lod.idx.length / 3 + ' triangles');
-  return packMesh(lod);
+  const header = Buffer.alloc(18);
+  header[2] = 2; // uncompressed true colour
+  header.writeUInt16LE(atlasWidth, 12);
+  header.writeUInt16LE(tileHeight, 14);
+  header[16] = 32;
+  header[17] = 0x28; // top-down rows and eight alpha bits
+  const atlas = texture(Buffer.concat([header, rgba]), atlasWidth, tmp, 'pine-cards', 'gif');
+  return { ...packMesh(cards), map: atlas };
 }
 
 try {
@@ -99,18 +145,16 @@ try {
     // The coin's stage export has its narrow axis on X. The kicker's tall
     // edge must point downhill, along -Z.
     if (spinning) orientation.makeRotationY(Math.PI / 2);
-    if (name === 'Ramp') {
-      const raw = meshArrays(f.geometryOf(mesh), f.world(mesh)).pos;
-      let highest = 1;
-      for (let k = 4; k < raw.length; k += 3) if (raw[k] > raw[highest]) highest = k;
-      if (raw[highest + 1] > boundsOf(mesh, f.geometryOf, f.world(mesh)).getCenter(new Vector3()).z) orientation.makeRotationY(Math.PI);
-    }
+    // Across the artist's ramp, the riding surface rises toward -X. Rotate
+    // before fitting so the low approach is at +Z and the lip points downhill.
+    if (name === 'Ramp') orientation.makeRotationY(-Math.PI / 2);
     const matrix = orientation.multiply(f.world(mesh));
     const box = boundsOf(mesh, f.geometryOf, matrix);
     const offset = spinning ? box.getCenter(new Vector3()).y : box.min.y;
     const model = meshArrays(f.geometryOf(mesh), fit(box, w, h, d, offset).multiply(matrix));
+    if (id === 'ramp') checkRamp(model);
     output[id] = { ...packMesh(model), map: texture(image, size, tmp, id) };
-    if (id === 'pine' || id === 'pine2') output[id].far = farPine(model, pixels(image, 128, tmp));
+    if (id === 'pine2') output[id].cards = pineCards(model, pixels(image, size, tmp), h);
   }
   if (Object.keys(output).length !== Object.keys(props).length) throw new Error('missing prop exports');
   writeModel('prop-models.js', 'PROP_MODELS', propsPath, output);

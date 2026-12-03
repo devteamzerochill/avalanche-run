@@ -2,26 +2,20 @@
 // blended by the game state; legs and arms are solved with two-bone IK so the
 // feet stay on the board whatever the body does, and the fox's bones follow.
 import * as THREE from 'three';
-import { outlineGeo, outlineMaterial, ink } from './props.js';
+import { outlineGeo, outlineMaterial } from './props.js';
 import { BOARD_MODEL } from './board-model.js';
 import { modelGeometry, modelTexture } from './model-data.js';
 import { FoxRig, foxSkinMaterial, foxTextures } from './fox.js';
 import { BOARDS, RIDERS } from '../config.js';
 
-// Shards skin effects (DECISIONS 68, 83), one shader hook on every fox and board
-// material, switched per material by its uFx uniform:
-// 1 galaxy: deep indigo space with violet and pink nebula, dense star dust and
-//   four-point sparkles, all drifting, with a violet rim glow; mostly self-lit and
-//   laid out in screen space so it reads as a window onto space, not a print;
-// 2 gold: polished metal keeping the fur and mask detail as light and dark,
-//   with a highlight, a bright rim and a glint sweeping across.
-// Shared clock and pixel scale for every part.
+// Premium finishes keep the artist's light and dark paint under the reflected sky.
 export const GALAXY = { uGTime: { value: 0 }, uGPx: { value: 1 / 800 } };
 export const FX = { none: 0, galaxy: 1, gold: 2 };
 const FX_HEAD = `
 #ifndef FX_BODY
 #define FX_BODY 1.0
 #endif
+varying vec3 vFinishPosition;
 uniform float uFx;
 uniform float uGTime;
 uniform float uGPx;
@@ -30,116 +24,140 @@ float fxNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(fxHash(i), fxHash(i + vec2(1.0, 0.0)), f.x), mix(fxHash(i + vec2(0.0, 1.0)), fxHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fxFbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) {
-    v += a * fxNoise(p);
-    p = p * 2.03 + vec2(1.7, 9.2);
-    a *= 0.5;
-  }
-  return v;
+  return mix(mix(fxHash(i), fxHash(i + vec2(1.0, 0.0)), f.x), mix(fxHash(i + vec2(0.0, 1.0)), fxHash(i + 1.0), f.x), f.y);
 }
 vec3 galaxyNebula(vec2 p) {
-  vec2 q = p + vec2(uGTime * 0.06, uGTime * 0.02);
-  vec2 w = vec2(fxFbm(q + vec2(0.0, uGTime * 0.035)), fxFbm(q + vec2(5.2, 1.3)));
-  float n = fxFbm(q + w * 1.6);
-  float m = fxFbm(q * 1.6 - w + 3.0);
-  // Deep indigo shading to royal blue, violet clouds, pink-magenta glow (linear
-  // values: the sRGB output lifts them a lot).
-  vec3 c = mix(vec3(0.008, 0.004, 0.06), vec3(0.03, 0.03, 0.36), smoothstep(0.3, 0.7, fxFbm(q * 0.6 + 7.0)));
-  c = mix(c, vec3(0.2, 0.02, 0.6), smoothstep(0.5, 0.68, n) * 0.75);
-  c = mix(c, vec3(0.9, 0.08, 0.5), smoothstep(0.6, 0.75, m) * 0.7);
-  c += vec3(0.35, 0.15, 0.9) * smoothstep(0.7, 0.82, n) * 0.25;
-  return c;
+  vec2 q = p + vec2(uGTime * 0.035, uGTime * 0.018);
+  q += vec2(fxNoise(q + 4.6), fxNoise(q * 1.3 - 6.8));
+  float cloud = fxNoise(q) * 0.65 + fxNoise(q * 2.16 + 2.0) * 0.25 + fxNoise(q * 4.3) * 0.10;
+  vec3 sky = mix(vec3(0.009, 0.006, 0.046), vec3(0.05, 0.025, 0.23), smoothstep(0.22, 0.55, cloud));
+  sky = mix(sky, vec3(0.28, 0.045, 0.53), smoothstep(0.45, 0.68, cloud));
+  return mix(sky, vec3(0.57, 0.075, 0.42), smoothstep(0.62, 0.81, cloud));
 }
-// Star dust (dense pinpoints) or sparkles (rare four-point flares), drifting.
-float galaxyStars(vec2 p, float speed, float keep, float flareAmt) {
-  p += vec2(uGTime * speed, uGTime * speed * 0.4);
+float galaxyStars(vec2 p, float threshold) {
   vec2 i = floor(p);
-  vec2 f = fract(p);
   float h = fxHash(i);
-  vec2 c = vec2(fract(h * 13.7), fract(h * 71.3)) * 0.6 + 0.2;
-  float tw = 0.35 + 0.65 * sin(uGTime * (2.0 + h * 3.0) + h * 40.0);
-  vec2 d = f - c;
-  float core = smoothstep(0.1, 0.0, length(d));
-  float flare = (smoothstep(0.035, 0.0, abs(d.x)) * smoothstep(0.42, 0.0, abs(d.y)) + smoothstep(0.035, 0.0, abs(d.y)) * smoothstep(0.42, 0.0, abs(d.x))) * flareAmt;
-  return step(keep, h) * (core + flare) * max(tw, 0.0);
+  vec2 center = fract(vec2(h * 13.7, h * 71.3)) * 0.52 + 0.24;
+  vec2 d = abs(fract(p) - center);
+  float core = 1.0 - smoothstep(0.025, 0.105, length(d));
+  float cross = (1.0 - smoothstep(0.012, 0.045, min(d.x, d.y))) * (1.0 - smoothstep(0.07, 0.24, max(d.x, d.y)));
+  return step(threshold, h) * (core + 0.6 * cross) * (0.65 + 0.35 * sin(uGTime * 2.2 + h * 40.0));
 }
 `;
-function fxMaterial(m) {
-  m.userData.fx = { value: 0 };
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uFx = m.userData.fx;
-    sh.uniforms.uGTime = GALAXY.uGTime;
-    sh.uniforms.uGPx = GALAXY.uGPx;
-    sh.fragmentShader = sh.fragmentShader
+function fxMaterial(material) {
+  material.userData.fx = { value: 0 };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFx = material.userData.fx;
+    shader.uniforms.uGTime = GALAXY.uGTime;
+    shader.uniforms.uGPx = GALAXY.uGPx;
+    // Bind-space coordinates follow the rider through a carve, spin or grab.
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `varying vec3 vFinishPosition;
+void main() {
+  vFinishPosition = position;`);
+    shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', FX_HEAD + 'void main() {')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-  vec2 gp = gl_FragCoord.xy * uGPx * 16.0;
-  vec3 gNeb = vec3(0.0);
-  float gLum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-  if (uFx > 0.5 && uFx < 1.5) { gNeb = galaxyNebula(gp); diffuseColor.rgb = mix(diffuseColor.rgb, gNeb * 0.1, FX_BODY); } // mostly self-lit: daylight cannot wash it out
-  if (uFx > 1.5) diffuseColor.rgb = mix(vec3(0.2, 0.08, 0.0), vec3(0.86, 0.52, 0.08), 0.25 + 0.75 * smoothstep(0.0, 0.9, gLum));`
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-  if (uFx > 0.5 && uFx < 1.5) {
-    float grim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2);
-    float dust = galaxyStars(gp * 7.0, 0.35, 0.72, 0.0) + galaxyStars(gp * 11.0 + 5.0, 0.2, 0.78, 0.0) * 0.7;
-    float sparkle = galaxyStars(gp * 1.6 + 3.0, 0.45, 0.66, 1.0);
-    // A glossy shine and a slow sweeping glint, like polished glass over space.
-    vec3 gvd = normalize(vViewPosition);
-    float gspec = pow(max(dot(normal, normalize(vec3(0.35, 0.75, 0.55) + gvd)), 0.0), 24.0);
-    float gsw = fract((gl_FragCoord.x + gl_FragCoord.y * 0.6) * uGPx * 0.35 - uGTime * 0.18);
-    float gglint = smoothstep(0.0, 0.03, gsw) * smoothstep(0.09, 0.03, gsw);
-    totalEmissiveRadiance += FX_BODY * (gNeb * 0.6 + vec3(0.55, 0.12, 1.0) * grim * 0.5 + vec3(0.85, 0.9, 1.0) * dust * 1.2 + vec3(1.0, 0.95, 1.0) * sparkle * 2.4
-      + vec3(1.0, 0.85, 1.0) * gspec * 1.1 + vec3(0.95, 0.7, 1.0) * gglint * 0.6);
-  }
-  if (uFx > 1.5) {
-    vec3 vd = normalize(vViewPosition);
-    float rim = pow(1.0 - abs(dot(normal, vd)), 2.5);
-    float spec = pow(max(dot(normal, normalize(vec3(0.35, 0.75, 0.55) + vd)), 0.0), 28.0);
-    float sweep = fract((gl_FragCoord.x + gl_FragCoord.y * 0.6) * uGPx * 0.35 - uGTime * 0.22);
-    float glint = smoothstep(0.0, 0.03, sweep) * smoothstep(0.09, 0.03, sweep);
-    totalEmissiveRadiance += vec3(1.0, 0.72, 0.22) * (rim * 0.55 + glint * 0.8) * (0.3 + gLum) + vec3(1.0, 0.92, 0.7) * spec * 1.4;
-    // Rare four-point sparkles twinkling across the metal.
-    totalEmissiveRadiance += vec3(1.0, 0.95, 0.75) * (galaxyStars(gp * 1.9 + 7.0, 0.12, 0.62, 1.0) + galaxyStars(gp * 3.4 + 2.0, 0.08, 0.7, 1.0) * 0.8) * 2.4;
-  }`
-      );
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (uFx > 0.5) {
+    float detail = sqrt(clamp(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+    vec3 viewDir = normalize(vViewPosition);
+    vec3 reflected = inverseTransformDirection(reflect(-viewDir, normal), viewMatrix);
+    float fresnel = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 2.5);
+    float sky = smoothstep(-0.05, 0.46, reflected.y);
+    float snow = 1.0 - smoothstep(-0.65, -0.16, reflected.y);
+    float spec = 0.0;
+    #if NUM_DIR_LIGHTS > 0
+      vec3 halfDir = normalize(viewDir + directionalLights[0].direction);
+      spec = pow(max(dot(normal, halfDir), 0.0), 36.0);
+    #endif
+    vec2 surface = vec2(vFinishPosition.x + 0.55 * vFinishPosition.z, vFinishPosition.y + 0.78 * vFinishPosition.z);
+    if (uFx < 1.5) {
+      vec2 space = surface * 4.5 + reflected.xz * 0.32;
+      vec3 nebula = galaxyNebula(space);
+      float stars = galaxyStars(space * 3.7, 0.60) + 0.46 * galaxyStars(space * 7.1 + 10.0, 0.72);
+      diffuseColor.rgb = mix(diffuseColor.rgb, nebula * (0.28 + 1.48 * detail), FX_BODY);
+      vec3 shine = nebula * (0.04 + 0.15 * sky) + vec3(0.23, 0.14, 0.48) * fresnel;
+      shine += vec3(0.75, 0.84, 1.0) * stars * 0.96 + vec3(0.68, 0.63, 0.92) * spec;
+      totalEmissiveRadiance += FX_BODY * shine;
+    } else {
+      // A dark horizon between the cool sky and bright snow reflections bends
+      // around cheeks, sleeves and boots as the camera moves. Seams stay dark.
+      vec3 bronze = vec3(0.075, 0.023, 0.005);
+      vec3 alloy = mix(bronze, vec3(0.42, 0.19, 0.023), detail);
+      diffuseColor.rgb = alloy * 0.54;
+      vec3 reflection = vec3(0.64, 0.34, 0.072) * sky + vec3(0.85, 0.51, 0.14) * snow;
+      float glints = galaxyStars(gl_FragCoord.xy * uGPx * 32.0 + uGTime * vec2(0.18, 0.07), 0.93);
+      totalEmissiveRadiance = (reflection + vec3(0.50, 0.25, 0.045) * fresnel) * (0.16 + 0.77 * detail);
+      totalEmissiveRadiance += vec3(1.0, 0.86, 0.47) * (spec * 1.15 + glints * (0.12 + 0.75 * spec));
+    }
+  }`);
   };
-  return m;
+  return material;
 }
 
-// The Galaxy rider is orbited by a glowing pink ring: a thin bright core in a
-// soft halo, tilted, additive so it glows against snow and sky.
-function galaxyRing(parent) {
-  const g = new THREE.Group();
-  const add = (tube, color, opacity) => {
-    const mesh = new THREE.Mesh(
-      new THREE.TorusGeometry(0.78, tube, 8, 64),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
-    );
-    mesh.rotation.x = Math.PI / 2 - 0.35; // tilted; the group turning makes the tilt wobble like an orbit
-    g.add(mesh);
-    return mesh;
-  };
-  add(0.014, '#ffb3f0', 1);
-  add(0.05, '#c04dff', 0.35);
-  // Two small stars riding the ring show it travelling.
-  for (const a of [0, Math.PI]) {
-    const star = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
-    star.position.set(Math.cos(a) * 0.78, Math.sin(a) * 0.78, 0);
-    g.children[0].add(star);
+// A narrow tube keeps its light visible when the camera sees the orbit edge-on.
+// The saturated core and additive glow share a draw, including on white snow.
+let orbitGeometry;
+function equipOrbit(orbit, parent, board, fx, opacity) {
+  if (!orbit && fx) {
+    orbitGeometry ??= new THREE.TorusGeometry(0.78, 0.065, 8, 64);
+    const material = new THREE.MeshBasicMaterial({
+      transparent: true, depthWrite: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uGTime = GALAXY.uGTime;
+      shader.uniforms.uOrbitRate = { value: board ? 0.48 : -0.23 };
+      shader.vertexShader = shader.vertexShader
+        .replace('void main() {', `varying float vAcross;
+varying float vSweep;
+uniform float uGTime;
+uniform float uOrbitRate;
+float comet(float lag, float tail) {
+  lag = fract(lag + 0.5) - 0.5;
+  return smoothstep(-0.045, 0.0, lag) * (1.0 - smoothstep(0.0, tail, lag));
+}
+void main() {`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+  float lag = uGTime * abs(uOrbitRate) - sign(uOrbitRate) * uv.x;
+  vSweep = max(comet(lag, 0.28), 0.82 * comet(lag + 0.46, 0.19));
+  vec3 center = position - 0.065 * normal;
+  transformed = center + (position - center) * (0.54 + 0.63 * vSweep);
+  // Project the tube's width across its centerline in this view. The varying
+  // runs from -1 to 1 across the halo, including on a non-uniformly scaled deck.
+  vec3 eye = (modelViewMatrix * vec4(center, 1.0)).xyz;
+  vec3 tangent = mat3(modelViewMatrix) * vec3(-center.y, center.x, 0.0);
+  vec3 across = cross(eye, tangent) * mat3(modelViewMatrix);
+  vAcross = dot(normal, across) * inversesqrt(max(dot(across, across), 0.000001));`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'varying float vAcross;\nvarying float vSweep;\nvoid main() {')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  float d = abs(vAcross);
+  float halo = 1.0 - smoothstep(0.12, 1.0, d);
+  float core = 1.0 - smoothstep(0.12, 0.39, d);
+  float energy = vSweep * vSweep;
+  float hot = smoothstep(0.48, 0.99, vSweep) * core;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.96, 0.85), hot);
+  float cover = halo * (0.24 + 0.72 * vSweep) + core * (0.20 - 0.19 * vSweep);
+  float light = halo * (0.09 + 0.55 * energy) + core * (0.13 + 0.28 * energy);`)
+        .replace('#include <premultiplied_alpha_fragment>', `gl_FragColor.rgb *= (cover + light) * opacity;
+  gl_FragColor.a = cover * opacity;`);
+    };
+    orbit = new THREE.Mesh(orbitGeometry, material);
+    orbit.rotation.order = 'YXZ';
+    orbit.rotation.x = Math.PI / 2 - (board ? 0.045 : 0.29);
+    if (board) {
+      orbit.scale.set(0.59, 1.26, 1);
+      orbit.position.y = 0.18;
+    }
+    orbit.renderOrder = board ? 2 : 3;
+    parent.add(orbit);
   }
-  g.position.y = 1.0;
-  parent.add(g);
-  return g;
+  if (orbit) {
+    orbit.visible = !!fx;
+    orbit.material.color.set(fx === FX.gold ? '#ff880f' : '#b14bff');
+    orbit.material.opacity = opacity;
+  }
+  return orbit;
 }
 
 // Parts that never move against their joint are drawn as one mesh per
@@ -340,8 +358,8 @@ export class Rider {
       outfit.uJacket.value.set(rider.hoodie);
       outfit.uPants.value.set(rider.shorts);
       outfit.uTrim.value.set(rider.trim);
-      if (fx === FX.galaxy && !this.ring) this.ring = galaxyRing(this.root);
-      if (this.ring) this.ring.visible = fx === FX.galaxy;
+      this.riderOrbit = equipOrbit(this.riderOrbit, this.body, false, fx, this.alpha ?? 1);
+      if (this.riderOrbit) this.riderOrbit.position.y = this.pose.hy + 0.20;
     }
     if (board) {
       const fx = FX[board.fx] || 0;
@@ -354,6 +372,7 @@ export class Rider {
       m.stripe.emissive.copy(m.stripe.color);
       m.edge.color.set(classic ? '#1cd9ff' : board.edge);
       m.edge.emissive.copy(m.edge.color);
+      this.boardOrbit = equipOrbit(this.boardOrbit, this.board, true, fx, this.alpha ?? 1);
     }
   }
 
@@ -363,16 +382,22 @@ export class Rider {
     if (this.alpha === a) return;
     if (!this.allMats) {
       const set = new Set();
-      this.root.traverse((o) => o.material && set.add(o.material));
+      this.hulls = [];
+      this.root.traverse((o) => {
+        if (!o.material || o === this.riderOrbit || o === this.boardOrbit) return;
+        if (o.material.isShaderMaterial) this.hulls.push(o);
+        else if (Array.isArray(o.material)) o.material.forEach((m) => set.add(m));
+        else set.add(o.material);
+      });
       this.allMats = [...set].map((m) => ({ m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite }));
     }
     const solid = a >= 1;
+    // The quality setting controls the shared ink pass. Each rival controls its
+    // own hull visibility as it fades in front of the camera.
+    for (const hull of this.hulls) hull.visible = solid;
+    if (this.riderOrbit) this.riderOrbit.material.opacity = a;
+    if (this.boardOrbit) this.boardOrbit.material.opacity = a;
     for (const b of this.allMats) {
-      // The ink hull draws solid whatever the opacity: off while see-through.
-      if (b.m.isShaderMaterial) {
-        b.m.visible = solid && ink.on;
-        continue;
-      }
       const tr = solid ? b.transparent : true;
       // Opaque materials compile without alpha, so switching needs a rebuild (cached after once).
       if (b.m.transparent !== tr) b.m.needsUpdate = true;
@@ -381,6 +406,13 @@ export class Rider {
       b.m.depthWrite = solid ? b.depthWrite : false;
     }
     this.alpha = a;
+  }
+
+  // Both snow and ribbon effects start at the physical tail of the pitched,
+  // spinning deck. The shop ribbon is attached to the turntable itself.
+  boardTail(out, space) {
+    this.board.localToWorld(out.set(0, 0.10, 0.83));
+    return space.worldToLocal(out);
   }
 
   // Pose numbers to joint targets for the fox's bones (rider body frame).
@@ -421,11 +453,6 @@ export class Rider {
   // s: {mode, x, y, vx, air, grab, speed01, wipe, wipeT, caught, drift}
   update(dt, s) {
     this.time += dt;
-    if (this.ring && this.ring.visible) {
-      this.ring.rotation.y = this.time * 0.9;
-      this.ring.children[0].rotation.z = this.time * 1.6;
-      this.ring.children[0].material.opacity = 0.75 + 0.25 * Math.sin(this.time * 3.1);
-    }
     this.landPulse = Math.max(0, this.landPulse - dt * 3.2);
     this.flailT = Math.max(0, this.flailT - dt);
     let name = 'ride';
@@ -444,6 +471,14 @@ export class Rider {
     }
     const p = this.pose;
     // Life: breathing, flailing arms.
+    if (this.riderOrbit?.visible) {
+      this.riderOrbit.position.set(p.hx, p.hy + 0.20, p.hz);
+      this.riderOrbit.rotation.y = this.time * 0.9;
+    }
+    if (this.boardOrbit?.visible) {
+      this.boardOrbit.position.y = 0.18 + Math.sin(this.time * 3.0) * 0.016;
+      this.boardOrbit.rotation.x = Math.PI / 2 - (0.045 + Math.sin(this.time * 2.2) * 0.02);
+    }
     const wob = Math.sin(this.time * 2.2) * 0.012;
     p.hy += wob;
     if (name === 'flail') {
@@ -492,6 +527,11 @@ export class Rider {
       if (!s.air || Math.abs(goal - this.spin) < 0.02) this.spin = 0;
     }
     this.body.rotation.set(s.air ? -0.14 + (s.vyNorm || 0) * -0.12 : (s.boost || 0) * -0.16, this.yaw + idleSway + this.spin, this.lean);
+    if (this.boardOrbit?.visible && !s.air) {
+      // The ellipse extends beyond the board's edges. Lift its low side clear
+      // of the piste when the deck banks in a carve or pitches under boost.
+      this.boardOrbit.position.y += Math.abs(this.lean) * 0.48 + (s.boost || 0) * 0.15;
+    }
   }
 
   land(strength) {

@@ -4,8 +4,11 @@
 // rider's body frame and aims the legs, arms, spine, head and tail at them.
 import * as THREE from 'three';
 import { FOX_MODEL } from './fox-model.js';
-
 import { bytes, modelGeometry, modelTexture } from './model-data.js';
+import { INK, outlineGeo, outlineMaterial } from './props.js';
+
+export const foxLowEdge = { value: false };
+const inkColor = { value: new THREE.Color(INK) };
 
 let shared = null;
 function model() {
@@ -25,8 +28,14 @@ function model() {
   const head = new Float32Array(si.length / 4);
   for (let v = 0; v < head.length; v++) for (let k = 0; k < 4; k++) if (isHead[si[v * 4 + k]]) head[v] += sw[v * 4 + k] / 255;
   g.setAttribute('aHead', new THREE.BufferAttribute(head, 1));
+  // One hull across all three materials. Reuse the painted mesh's skin
+  // attributes so every seam follows the same bone weights through a pose.
+  const hull = outlineGeo(g);
+  hull.setAttribute('skinIndex', g.attributes.skinIndex);
+  hull.setAttribute('skinWeight', g.attributes.skinWeight);
   shared = {
     geo: g,
+    hull,
     fur: modelTexture(M.fur),
     eye: modelTexture(M.eye),
     outfit: modelTexture(M.outfit),
@@ -70,17 +79,30 @@ export function foxSkinMaterial(m, part) {
   const before = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
+    shader.uniforms.uFoxLowEdge = foxLowEdge;
+    shader.uniforms.uFoxInk = inkColor;
     shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float aHead, aGarment;
 varying float vHead, vGarment;
 void main() {
   vHead = aHead;
   vGarment = aGarment;`);
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying float vHead, vGarment;
+uniform bool uFoxLowEdge;
+uniform vec3 uFoxInk;
 uniform float uTint;
 uniform vec2 uKeep, uLum;
 uniform sampler2D uMask;
 uniform vec3 uFur, uCream, uJacket, uPants, uTrim;
 void main() {`);
+    // Low skips backface hulls. Darken just the painted surface's grazing
+    // angles, including the premium finish. The ghost uses its own material.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+  if (uFoxLowEdge) {
+    float facing = abs(dot(normal, normalize(vViewPosition)));
+    float edge = 1.0 - smoothstep(0.035, 0.36, facing);
+    outgoingLight = mix(outgoingLight, uFoxInk, 0.82 * opacity * edge);
+  }
+  #include <opaque_fragment>`);
     if (recolour) {
       Object.assign(shader.uniforms, u);
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -146,6 +168,12 @@ export class FoxRig {
     this.root.add(this.mesh);
     this.root.updateMatrixWorld(true);
     this.mesh.bind(new THREE.Skeleton(this.bones));
+    if (Array.isArray(materials)) {
+      const outline = new THREE.SkinnedMesh(s.hull, outlineMaterial(0.016));
+      outline.frustumCulled = false;
+      outline.bind(this.mesh.skeleton, this.mesh.bindMatrix);
+      this.root.add(outline);
+    }
 
     const P = (n) => this.bindP[this.by[n].userData.i];
     const chain = (a, b, c) => ({

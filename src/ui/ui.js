@@ -1451,6 +1451,15 @@ export class UI {
       const goldDefs = `<defs><linearGradient id="gldx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset="0.45" stop-color="#E8B530"/><stop offset="1" stop-color="#8A5A0C"/></linearGradient></defs>`;
       const galaxyStars = `<g fill="#fff"><circle cx="22" cy="42" r="0.9"/><circle cx="35" cy="48" r="1.2"/><circle cx="40" cy="39" r="0.8"/><circle cx="27" cy="51" r="0.7"/></g>`;
       const streakDay = (id) => (CONFIG.meta.streakRewards.find((r) => r[type] === id) || {}).day;
+      const orbit = (fx, cx, cy, rx, ry) => {
+        if (!fx) return '';
+        const halo = fx === 'gold' ? '#ffad28' : '#d17aff';
+        return `<g transform="translate(${cx} ${cy}) rotate(-12)" fill="none">
+          <ellipse rx="${rx}" ry="${ry}" stroke="${halo}" stroke-width="4" opacity=".40"/>
+          <ellipse rx="${rx}" ry="${ry}" stroke="${halo}" stroke-width="1.6"/>
+          <ellipse rx="${rx}" ry="${ry}" pathLength="100" stroke="#fffae9" stroke-width="1.3" stroke-linecap="round" stroke-dasharray="19 81"/>
+        </g>`;
+      };
       const riderCard = (it) => {
         const gold = it.fx === 'gold';
         const galaxy = it.fx === 'galaxy';
@@ -1474,14 +1483,27 @@ export class UI {
             <rect x="15" y="19" width="30" height="12" rx="5" fill="${gear}" stroke="${trim}" stroke-width="1.5"/>
             <path d="m20 24 5-2 12 1 3 3-15 1Z" fill="${gold ? '#fff1b8' : '#78c6fa'}"/>
             <circle cx="30" cy="35" r="2.2" fill="#15161a"/>
+            ${orbit(it.fx, 30, 48, 24, 4.5)}
           </g>
         </svg>`;
+      };
+      const boardCard = (it) => {
+        const classic = it.id === BOARDS[0].id;
+        const edge = classic ? '#1cd9ff' : it.edge;
+        const print = classic ? '#73f8ff' : it.stripe;
+        const finish = it.fx === 'galaxy' ? 'gx' : it.fx === 'gold' ? 'gd' : '';
+        return `<i class="${finish}" style="inset:33% 8% auto;height:34%;border-radius:10px;background:${it.deck};box-shadow:0 2px 0 ${edge}"></i>
+          <svg viewBox="0 0 82 42" width="100%" height="100%" preserveAspectRatio="none" style="position:relative" aria-hidden="true">
+            <path d="m12 21 3-3 3 3-3-1zm7 0 3-3 3 3-3-1zm-4 1q4 5 7 0z" fill="${print}"/>
+            <path d="M32 17v8m16-8v8" stroke="#202737" stroke-width="4.5"/>
+            ${orbit(it.fx, 41, 21, 38, 9)}
+          </svg>`;
       };
       const sw = (it) =>
         type === 'rider'
           ? riderCard(it)
           : type === 'board'
-            ? `<i class="${it.fx === 'galaxy' ? 'gx' : it.fx === 'gold' ? 'gd' : ''}" style="left:8%;top:20px;width:84%;height:18px;border-radius:9px;background:${it.deck};box-shadow:0 3px 0 ${it.id === BOARDS[0].id ? '#1cd9ff' : it.edge}"></i><i style="left:36%;top:24px;width:28%;height:10px;background:${it.id === BOARDS[0].id ? '#73f8ff' : it.stripe};clip-path:polygon(0 72%,22% 0,47% 61%,74% 0,100% 72%,75% 39%,47% 100%,20% 39%)"></i>`
+            ? boardCard(it)
             : it.id === 'none'
               ? `<i class="trail-sw none"></i>`
               : `<i class="trail-sw ${it.pulse ? 'pulse' : ''}" style="--a:${it.colors[0]};--b:${it.colors[1]};--c:${it.colors[2] || it.colors[1]};${it.rainbow ? 'background:linear-gradient(90deg,#ff4d6d,#ffd23f,#3ddc97,#35d6ff,#9b6bff,#ff4d6d);background-size:200% 100%' : ''}"></i>`;

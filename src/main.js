@@ -20,6 +20,7 @@ import { Input } from './systems/input.js';
 import { isAdBuild, hasCta, openStore, track } from './systems/playable.js';
 import { Stage } from './render/stage.js';
 import { Props, setInk } from './render/props.js';
+import { foxLowEdge } from './render/fox.js';
 import { Rider, GALAXY } from './render/rider.js';
 import { Racers } from './render/racers.js';
 import { Avalanche } from './render/avalanche.js';
@@ -96,6 +97,8 @@ class Game {
     this.mirrorEl = document.getElementById('mirror');
     this.shadow = makeBlobShadow();
     this.stage.world.add(this.shadow);
+    this.boardTail = new THREE.Vector3();
+    this.racerTail = new THREE.Vector3();
     this.rider = new Rider();
     this.stage.world.add(this.rider.root);
     this.ghostRider = new Rider({ ghost: true });
@@ -399,6 +402,7 @@ class Game {
     // Budget GPUs pay for every CSS filter over the canvas each frame (style.css).
     document.body.classList.toggle('q-low', level === 0);
     setInk(level > 0);
+    foxLowEdge.value = level === 0;
     this.stage.setFlatSky(level === 0);
   }
 
@@ -708,7 +712,7 @@ class Game {
       const s = g.sim;
       // Carried forward by the render lead like the rider (see lead).
       const dz = s.dist + s.v * this.lead - sim.dist;
-      const r = this.drawRacer(k, g.look, { x: s.x, y: terrain.groundStep(s.dist) + s.y, z: -dz, v: s.v, vx: s.vx, air: s.air, grab: s.grab, speed01, riding: this.state === 'play', fade: true }, visDt);
+      const r = this.drawRacer(k, g.look, { source: g, x: s.x, y: terrain.groundStep(s.dist) + s.y, z: -dz, v: s.v, vx: s.vx, air: s.air, grab: s.grab, speed01, riding: this.state === 'play', fade: true }, visDt);
       if (dz > -6) this.tagFor(tags, r.rider, medal(g.place) + ' ' + g.name, dz, false);
     });
     this.racers.end();
@@ -1021,7 +1025,7 @@ class Game {
       // sim.dist is carried forward by the part of a tick not yet simulated
       // (see lead); carry the rider the same, or it shudders against the fox.
       const dz = g.disp + g.vs * this.lead - sim.dist;
-      const r = this.drawRacer(k, q.looks.get(g.i), { x: g.dx, y: terrain.groundStep(g.disp) + g.dy, z: -dz, v: g.vs, vx: 0, air: !!(g.flags & 2), grab: !!(g.flags & 4), speed01, riding: moving, fade: moving, hop: this.hop(g.i) }, visDt);
+      const r = this.drawRacer(k, q.looks.get(g.i), { source: g, x: g.dx, y: terrain.groundStep(g.disp) + g.dy, z: -dz, v: g.vs, vx: 0, air: !!(g.flags & 2), grab: !!(g.flags & 4), speed01, riding: moving, fade: moving, hop: this.hop(g.i) }, visDt);
       // Name tags on the grid (count) and while riding.
       if ((this.state === 'play' || this.state === 'count') && dz > -6) this.tagFor(tags, r.rider, this.sayTag(g.i, this.race.nameOf(g.i)), g.show - sim.dist, g.i === q.leader);
     });
@@ -1045,9 +1049,11 @@ class Game {
     const tr = r.items.trail;
     r.trail.mesh.visible = !!tr && o.riding;
     if (r.trail.mesh.visible) {
-      const d = sim.dist - o.z;
-      r.trail.mesh.position.z = o.z;
-      r.trail.update(visDt, o.x, o.y, d, true);
+      // The nearest-rider sort can assign this pool slot to somebody else.
+      if (r.trailSource !== o.source) r.trail.reset();
+      r.trailSource = o.source;
+      R.boardTail(this.racerTail, this.stage.world);
+      r.trail.update(visDt, this.racerTail, sim.dist, true);
     } else r.trail.reset();
     return r;
   }
@@ -1991,6 +1997,13 @@ class Game {
     // on the fox itself: run out straight back off the tail of the board, as if
     // already going fast, and turning with it.
     const tryOn = title && this.ui.panelName === 'shop';
+    // Advance the turntable first so both the rendered deck and its ribbon
+    // use this frame's angle, even during a quick drag.
+    const shopCamera = this.shopShot(dt);
+    const tail = this.boardTail;
+    if ((riding && !sim.air) || this.speedTrail.mesh.visible) {
+      this.rider.boardTail(tail, tryOn ? this.rider.root : st.world);
+    }
     if (tryOn !== this.trailTryOn) {
       this.speedTrail.reset();
       (tryOn ? this.rider.root : this.stage.world).add(this.speedTrail.mesh);
@@ -1999,12 +2012,12 @@ class Game {
     if (tryOn) {
       // As the turntable (or a drag) turns the fox, the ribbon bends after the board.
       const rot = this.rider.root.rotation.y;
-      if (this.trailRot != null && Math.abs(rot - this.trailRot) < 1) this.speedTrail.turn(rot - this.trailRot);
+      if (this.trailRot != null) this.speedTrail.turn(rot - this.trailRot);
       this.trailRot = rot;
-      this.speedTrail.update(dt, 0, 0, this.time * 14, true, 0.7); // closer: the shop sees it side-on
+      this.speedTrail.update(dt, tail, this.time * 14, true, 0);
     } else {
       this.trailRot = null;
-      this.speedTrail.update(dt, sim.x, riderY, sim.dist, riding, 1.3, this.rider.yaw);
+      this.speedTrail.update(dt, tail, sim.dist, riding);
     }
     GALAXY.uGTime.value = this.time;
     GALAXY.uGPx.value = 1 / Math.max(1, st.renderer.domElement.height);
@@ -2047,30 +2060,31 @@ class Game {
     else if (title && this.ui.panelName === 'lobby') this.drawLobby(visDt);
     else if (this.racers.list.some((r) => r.used)) this.racers.hide(), this.ui.raceTags([]);
 
-    // Spray. Everything comes off the tail of the board (TAIL metres behind centre).
-    const TAIL = 1.0;
+    // Spray follows the same tail point as the rider’s ribbon.
     if (riding && !sim.air) {
       const P = this.particles;
+      const sprayDist = sim.dist - tail.z;
+      const sprayY = terrain.heightAt(tail.x, sprayDist);
       // The snow is kept small, faint, short-lived and low so it doesn't drown a
       // worn trail; toned down for everyone (owner, 2026-11-26).
       const ws = 0.5; // size
       const wa = 0.55; // opacity
       const wl = 0.6; // life
       const n = 1 + (sim.drift > 0.3 ? 1 : 0);
-      for (let i = 0; i < n; i++) P.emit(sim.x + (Math.random() - 0.5) * 0.35, groundSmooth + 0.08, sim.dist - TAIL, (Math.random() - 0.5) * 1.6, 0.8 + Math.random() * 2.2, sim.v * (0.75 + Math.random() * 0.1), (0.8 + Math.random() * 0.6) * wl, 0.35 * ws, 0.85 * wa, 1.8, 0);
+      for (let i = 0; i < n; i++) P.emit(tail.x + (Math.random() - 0.5) * 0.35, sprayY + 0.08, sprayDist, (Math.random() - 0.5) * 1.6, 0.8 + Math.random() * 2.2, sim.v * (0.75 + Math.random() * 0.1), (0.8 + Math.random() * 0.6) * wl, 0.35 * ws, 0.85 * wa, 1.8, 0);
       // A V-shaped plume of snow peeling off both edges of the board; taller with speed.
       const lift = (1.6 + speed01 * 3.2) * 0.45;
       for (const side of [-1, 1]) {
-        P.emit(sim.x + side * 0.22, groundSmooth + 0.1, sim.dist - TAIL, side * (1.6 + Math.random() * 2.6), lift * (0.6 + Math.random() * 0.7), sim.v * (0.82 + Math.random() * 0.08), (0.55 + Math.random() * 0.35) * wl, (0.5 + Math.random() * 0.45) * ws, 0.9 * wa, 9, 0);
+        P.emit(tail.x + side * 0.22, sprayY + 0.1, sprayDist, side * (1.6 + Math.random() * 2.6), lift * (0.6 + Math.random() * 0.7), sim.v * (0.82 + Math.random() * 0.08), (0.55 + Math.random() * 0.35) * wl, (0.5 + Math.random() * 0.45) * ws, 0.9 * wa, 9, 0);
       }
       const avx = Math.abs(sim.vx);
       if (avx > 5) {
         const side = sim.vx > 0 ? -1 : 1;
-        for (let i = 0; i < 2; i++) P.emit(sim.x + side * 0.25, groundSmooth + 0.1, sim.dist - TAIL - Math.random() * 0.4, side * (3 + Math.random() * 4) * (1 + sim.drift), 1.5 + Math.random() * 2.2, sim.v * 0.8, 0.5 * wl, (0.36 + sim.drift * 0.2) * ws, 0.85 * wa, 5, 0);
+        for (let i = 0; i < 2; i++) P.emit(tail.x + side * 0.25, sprayY + 0.1, sprayDist - Math.random() * 0.4, side * (3 + Math.random() * 4) * (1 + sim.drift), 1.5 + Math.random() * 2.2, sim.v * 0.8, 0.5 * wl, (0.36 + sim.drift * 0.2) * ws, 0.85 * wa, 5, 0);
         if (avx > 9) this.audio.play('carve', { vol: clamp(avx / 20, 0.4, 1), minGap: 0.35 });
       }
       if (sim.surface === 'mogul') this.audio.play('mogul', { minGap: 0.11 });
-      if (sim.surface === 'mogul' && Math.random() < 0.5) P.burst(4, sim.x, groundSmooth + 0.1, sim.dist - TAIL, 2, 1.6, sim.v * 0.7, 0.4, 0.3, 0.8);
+      if (sim.surface === 'mogul' && Math.random() < 0.5) P.burst(4, tail.x, sprayY + 0.1, sprayDist, 2, 1.6, sim.v * 0.7, 0.4, 0.3, 0.8);
     }
     // No coloured boost exhaust or drift sparks: only snow comes off the board
     // (owner, 2026-11-26). The drift still sounds.
@@ -2096,7 +2110,7 @@ class Game {
       wipe,
       reduced: !!set.reducedMotion,
       shakeScale: set.shake,
-      shot: this.raceShot(dt) || this.shopShot(dt),
+      shot: this.raceShot(dt) || shopCamera,
     });
     if (first) this.camera.snap({ mode: 'title', x: 0, ground: 0 });
 
