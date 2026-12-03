@@ -33,6 +33,9 @@ export class EnduranceRoom extends Room {
     this.cycleMs = options.cycleMs;
     this.lockMs = options.lockMs;
     this.dropTicks = options.dropTicks;
+    this.nearRiders = options.nearRiders || 10;
+    this.farEvery = options.farEvery || 5;
+    this.pings = new Map(); // user id -> the round trip their phone measured (ms)
     this.leadTicks = options.leadTicks;
     this.ramp = options.ramp;
     this.log = options.log || (() => {});
@@ -48,6 +51,12 @@ export class EnduranceRoom extends Room {
       this.queue(() => this.withdraw(client, n));
     });
     this.onMessage('chat', (client, m) => this.chat(client, m));
+    // The phone's measured round trip, for that rider's input grace (a longer grace only
+    // delays being dropped; inputs can't come early, so claiming a slow link gains nothing).
+    this.onMessage('net', (client, m) => {
+      const ms = Number(m && m.ms);
+      if (Number.isFinite(ms)) this.pings.set(client.auth.id, Math.max(0, Math.min(5000, ms)));
+    });
     this.onMessage('inputs', (client, m) => this.inputs(client, m));
     this.onMessage('balance', (client) => this.queue(() => this.sendBalance(client)));
     this.onMessage('board', (client) => this.queue(() => this.sendBoard(client)));
@@ -252,7 +261,7 @@ export class EnduranceRoom extends Room {
       const expected = Math.floor(((now - r.goAt) / 1000) * TICKS_PER_S);
       for (const x of r.list) {
         // Inputs stopped arriving: out at the last confirmed tick.
-        if (x.alive && expected - x.sim.tick > this.dropTicks) this.out(x, 'dropped');
+        if (x.alive && expected - x.sim.tick > this.graceTicks(x)) this.out(x, 'dropped');
       }
       this.snapshot(r, expected);
       this.checkEnd(r);
@@ -381,12 +390,44 @@ export class EnduranceRoom extends Room {
     this.log('out', x.name, reason, 'tick', x.deathTick);
   }
 
+  // How far a rider's inputs may fall behind before they are out: 3 s, plus twice their
+  // phone's round trip on a laggy link, at most twice the base.
+  graceTicks(x) {
+    const ping = this.pings.get(x.id) || 0;
+    return this.dropTicks + Math.min(this.dropTicks, Math.ceil((ping * 2 * TICKS_PER_S) / 1000));
+  }
+
+  // Rider positions, lighter on weak links: a rider still riding hears about their nearest
+  // riders every snapshot and everyone else every farEvery-th (the phone keeps the latest
+  // row of each, for placings); riders who are out and watching hear about everyone; players
+  // not in the race get only how many are left.
   snapshot(r, expected) {
-    const rows = r.list.map((x) => {
-      const s = x.sim;
-      return [x.i, Math.round(s.dist * 10) / 10, Math.round(s.x * 100) / 100, Math.round(s.y * 100) / 100, (x.alive ? 1 : 0) | (s.air ? 2 : 0) | (s.grab ? 4 : 0), s.tick];
-    });
-    this.broadcast('riders', { race: r.id, t: expected, left: r.list.filter((x) => x.alive).length, r: rows });
+    r.snapN = (r.snapN || 0) + 1;
+    const full = r.snapN % this.farEvery === 0;
+    const rows = new Map(
+      r.list.map((x) => {
+        const s = x.sim;
+        return [x.i, [x.i, Math.round(s.dist * 10) / 10, Math.round(s.x * 100) / 100, Math.round(s.y * 100) / 100, (x.alive ? 1 : 0) | (s.air ? 2 : 0) | (s.grab ? 4 : 0), s.tick]];
+      })
+    );
+    const all = [...rows.values()];
+    const left = r.list.filter((x) => x.alive).length;
+    for (const [id, c] of this.users) {
+      const x = r.riders.get(id);
+      if (!x) {
+        if (full) c.send('riders', { race: r.id, t: expected, left, r: [] });
+        continue;
+      }
+      let send = all;
+      if (x.alive && !full && r.list.length > this.nearRiders + 1) {
+        const near = r.list
+          .filter((o) => o !== x)
+          .sort((a, b) => Math.abs(a.sim.dist - x.sim.dist) - Math.abs(b.sim.dist - x.sim.dist))
+          .slice(0, this.nearRiders);
+        send = [rows.get(x.i), ...near.map((o) => rows.get(o.i))];
+      }
+      c.send('riders', { race: r.id, t: expected, left, r: send });
+    }
   }
 
   checkEnd(r) {

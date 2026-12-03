@@ -191,6 +191,7 @@ export class RaceClient {
       // The last race's results stay up (Results tab) until this race's arrive.
       this.race = m;
       this.snap = null;
+      this.rows = new Map(); // latest position row of every rider (far ones arrive less often)
       this.left = m.riders.length;
       this.emit('countdown', m);
     });
@@ -200,6 +201,7 @@ export class RaceClient {
       this.snap = m;
       this.snapAt = performance.now();
       this.left = m.left;
+      for (const row of m.r) this.rows.set(row[0], row);
       this.emit('riders', m);
     });
     room.onMessage('results', (m) => {
@@ -239,6 +241,7 @@ export class RaceClient {
         this.samples = this.samples.concat(ms).slice(-3);
         const mid = [...this.samples].sort((a, b) => a - b)[Math.floor(this.samples.length / 2)];
         this.setNet(mid < 150 ? 'good' : mid < 400 ? 'weak' : 'bad', Math.round(mid));
+        room.send('net', { ms: Math.round(mid) }); // the server's input grace follows it
       });
     }, 2000);
   }
@@ -248,6 +251,11 @@ export class RaceClient {
     this.net = q;
     this.netMs = ms;
     this.emit('net');
+  }
+
+  // Every rider's latest row, near or far (the server sends far riders less often).
+  allRows() {
+    return this.rows ? [...this.rows.values()] : [];
   }
 
   emit(type, m) {
