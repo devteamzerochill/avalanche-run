@@ -593,6 +593,7 @@ class Game {
     if (type === 'rematch' && !this.raceMode) m.race ? this.beginRematch(m) : this.ui.toast(t('race.noRematch'));
     if (type === 'riders' && this.raceMode) this.raceStanding(m);
     if (type === 'resume' && this.raceMode && m.race === this.raceMode.id) this.raceResend(m.tick);
+    if (type === 'net') this.ui.netBars();
     if (type === 'drop' && this.raceMode) this.ui.toast(t('race.reconnecting'));
     if (type === 'checkin') {
       this.audio.play(m.ok ? 'buy' : 'deny');

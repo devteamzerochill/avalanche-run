@@ -1129,3 +1129,19 @@ body.reduced .tp-card,body.reduced .nav-promo{animation:none}
 .acct-or{display:flex;align-items:center;gap:10px;margin:2px 0;font-size:calc(12px*var(--s));opacity:.7}
 .acct-or::before,.acct-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.25)}
 #acctSsoErr:empty{display:none}
+
+/* Race connection signal bars (lobby and race HUD). The red blink is opacity only. */
+.net{display:inline-flex;align-items:flex-end;gap:2px;height:12px;margin-left:8px;vertical-align:-1px}
+.net i{display:block;width:3px;border-radius:1px;background:rgba(255,255,255,.25)}
+.net i:nth-child(1){height:5px}
+.net i:nth-child(2){height:8px}
+.net i:nth-child(3){height:12px}
+.net small{align-self:center;margin-left:4px;font-size:calc(10px*var(--s));font-weight:800;opacity:.8;font-style:normal}
+.net.q-good i{background:#3ee07a}
+.net.q-weak i:nth-child(-n+2){background:#ffc83d}
+.net.q-bad i:nth-child(1){background:#ff4d5e}
+.net.q-bad{animation:netblink 1s steps(2) infinite}
+@keyframes netblink{50%{opacity:.35}}
+.rh-card{position:relative}
+.rh-card .net{position:absolute;top:6px;right:8px;margin:0}
+body.reduced .net.q-bad{animation:none}
