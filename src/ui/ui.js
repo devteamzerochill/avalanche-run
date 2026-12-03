@@ -367,13 +367,14 @@ export class UI {
     const end = this.lobbyEnd(R);
     const left = end - R.now();
     const closed = counting || R.now() >= R.next.lockAt;
-    let html = `<div class="race-hero lobby-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('lobby.startsIn'))} · ${esc(t('lobby.riders', { n: names.length }))}</span><b class="clock" data-until="${end}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div></div>`;
+    let html = `<div class="race-hero lobby-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('lobby.startsIn'))} · ${esc(t('lobby.riders', { n: names.length }))}${this.netHtml(true)}</span><b class="clock" data-until="${end}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div></div>`;
     html += `<div class="lobby-chat" id="lobbyChat">${this.chatLog(R)}</div>`;
     html += this.quickChat();
     html += closed ? `<p class="note">${esc(t('lobby.closed'))}</p>` : `<button class="btn" id="lobbyLeave">${esc(t('lobby.leave', { fee: R.next.fee }))}</button>`;
     if (R.checkinMsg) html += `<p class="note err">${esc(R.checkinMsg)}</p>`;
     body.innerHTML = html;
     this.wireQuickChat(body);
+    this.netBars();
     if ($('lobbyLeave')) press($('lobbyLeave'), () => this.hooks.raceWithdraw());
   }
 
@@ -471,6 +472,21 @@ export class UI {
   // The race card: place, riders left, the gap, and the pack strip
   // (every rider still in, within 100 m either side of this one).
   // s: null | { left, place (0 before the start), gap (m, + = leading), pack: [{rel, lead}] }
+  // Signal bars for the race connection (lobby with the ping in ms, race HUD without).
+  netHtml(ms) {
+    return `<span class="net" data-net${ms ? ' data-ms' : ''}><i></i><i></i><i></i>${ms ? '<small></small>' : ''}</span>`;
+  }
+
+  netBars() {
+    const R = this.raceClient();
+    const q = (R && R.net) || 'none';
+    for (const el of document.querySelectorAll('[data-net]')) {
+      el.className = 'net q-' + q;
+      const ms = el.querySelector('small');
+      if (ms) ms.textContent = R && R.netMs != null ? R.netMs + ' ms' : '';
+    }
+  }
+
   raceHud(s) {
     const el = $('raceHud');
     el.classList.toggle('hidden', !s);
@@ -1118,7 +1134,7 @@ export class UI {
       }
     } else if (a.status === 'rejected') line = a.reason ? t('online.rejected', { r: a.reason }) : t('online.rejectedPlain');
     else if (a.status === 'signin') line = t('online.signin');
-    else line = t('online.failed');
+    else line = t(a.queued ? 'online.queued' : 'online.failed');
     const retry = a.status === 'failed' || a.status === 'signin';
     el.className = 'online ' + a.status;
     el.innerHTML =

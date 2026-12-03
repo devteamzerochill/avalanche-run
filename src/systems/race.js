@@ -87,6 +87,7 @@ export class RaceClient {
       this.status = 'online';
       this.tries = 0;
       this.wire(room);
+      this.startPing(room);
     } catch (err) {
       this.status = 'error';
       this.error = (err && err.message) || String(err);
@@ -190,7 +191,7 @@ export class RaceClient {
     // A dropped connection: Colyseus reconnects by itself while the server holds the seat
     // (status stays online; the lobby and race stay open). 'resume' says where the server's
     // replay of this rider is, so lost inputs can be sent again.
-    room.onDrop(() => this.room === room && this.emit('drop'));
+    room.onDrop(() => this.room === room && (this.setNet('bad', null), this.emit('drop')));
     room.onReconnect(() => this.room === room && this.emit('back'));
     room.onMessage('resume', (m) => this.emit('resume', m));
     room.onLeave((code) => {
@@ -201,6 +202,34 @@ export class RaceClient {
       this.retry();
       this.emit('status');
     });
+  }
+
+  // Connection quality for the signal bars (lobby and race HUD): the round trip to the race
+  // server every 2 s, the middle of the last three readings. good < 150 ms, weak < 400 ms,
+  // bad above that or when no answer comes for 3 s (a dropped connection).
+  startPing(room) {
+    clearInterval(this.pingT);
+    this.samples = [];
+    this.pingSent = 0;
+    this.pingT = setInterval(() => {
+      if (this.room !== room) return clearInterval(this.pingT);
+      const now = performance.now();
+      if (this.pingSent && now - this.pingSent > 3000) this.setNet('bad', null);
+      if (!this.pingSent) this.pingSent = now;
+      room.ping((ms) => {
+        this.pingSent = 0;
+        this.samples = this.samples.concat(ms).slice(-3);
+        const mid = [...this.samples].sort((a, b) => a - b)[Math.floor(this.samples.length / 2)];
+        this.setNet(mid < 150 ? 'good' : mid < 400 ? 'weak' : 'bad', Math.round(mid));
+      });
+    }, 2000);
+  }
+
+  setNet(q, ms) {
+    if (q === this.net && ms === this.netMs) return;
+    this.net = q;
+    this.netMs = ms;
+    this.emit('net');
   }
 
   emit(type, m) {

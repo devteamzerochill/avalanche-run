@@ -102,6 +102,8 @@ export class Host {
       case 'daily_best':
         this.dailyBest = typeof m.best === 'number' ? m.best : null;
         break;
+      case 'saved_later':
+        break;
       case 'race_token': {
         // Only for the race server: resolved here, never passed to listeners.
         if (this.tokenWait) this.tokenWait(typeof m.token === 'string' && m.token.length >= 20 ? m.token : null);
@@ -113,6 +115,7 @@ export class Host {
         a.status = ['counted', 'duplicate', 'rejected', 'failed', 'signin'].includes(m.status) ? m.status : 'failed';
         a.result = m.result && typeof m.result === 'object' ? m.result : null;
         a.reason = typeof m.reason === 'string' ? m.reason : '';
+        a.queued = !!m.queued; // kept on the phone, sent once back online
         if (a.status === 'signin') this.signedIn = false;
         break;
       }

@@ -593,6 +593,7 @@ class Game {
     if (type === 'rematch' && !this.raceMode) m.race ? this.beginRematch(m) : this.ui.toast(t('race.noRematch'));
     if (type === 'riders' && this.raceMode) this.raceStanding(m);
     if (type === 'resume' && this.raceMode && m.race === this.raceMode.id) this.raceResend(m.tick);
+    if (type === 'net') this.ui.netBars();
     if (type === 'drop' && this.raceMode) this.ui.toast(t('race.reconnecting'));
     if (type === 'checkin') {
       this.audio.play(m.ok ? 'buy' : 'deny');
@@ -1261,6 +1262,7 @@ class Game {
     if (type === 'profile') this.refreshPurchases();
     if (type === 'item_result') this.ui.done('item');
     if (type === 'submit_result') this.ui.done('save');
+    if (type === 'saved_later') this.ui.toast(t('online.savedLater', { n: m.count }));
     if (type === 'item_result') this.audio.play(m.ok ? (m.action === 'buy' ? 'buy' : 'select') : 'deny');
     if (type === 'submit_result' && this.attempt && m.attempt === this.attempt.id && this.attempt.result && this.attempt.result.avalanche) {
       const r = this.attempt.result.avalanche.streak_reward;

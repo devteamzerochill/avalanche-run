@@ -52,6 +52,7 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 - A dropped connection keeps its seat for 20 s while Colyseus reconnects by itself (`onDrop` → `allowReconnection`). During a race the 3 s input grace still decides: a rider whose inputs fall 3 s behind is out at their last confirmed frame, with no refund. Back in time, the server says where its replay is (`resume`) and the phone resends from there; batches that overlap are trimmed, a batch with a gap asks for a resend instead of putting the rider out.
 - A rider not connected at the lock (the app closed, the connection never came back) is withdrawn and refunded before the race starts, instead of riding nothing and losing the fee.
 - Leaving the room on purpose mid-race counts as dying at the last confirmed frame.
+- Signal bars in the lobby (with the ping in ms) and on the race HUD card show the connection: the round trip to the race server every 2 s, the middle of the last three readings; green under 150 ms, yellow under 400 ms, red above that or with no answer for 3 s (DECISIONS 107). No warning or block at check-in (owner, 2026-12-03).
 - A restart or redeploy cancels and refunds, at start-up, every race the ledger still has open or racing (they belong to the process that is gone); a running process still only cancels races two cycles old.
 
 ## Needs from the website (Lovable)
