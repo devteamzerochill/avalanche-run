@@ -580,7 +580,17 @@ class Game {
     }
     if (retry && this.race.status === 'error') this.race.status = 'idle';
     if (this.race.status !== 'idle') return;
-    this.race.connect(() => (live ? live.fresh().then((ok) => (ok && live.session ? live.session.access_token : null)) : this.host.raceToken()));
+    // Still signed in but the token couldn't be renewed (slow or no network): an error the
+    // race client retries, not the null that means signed out (which stops retrying).
+    this.race.connect(() =>
+      live
+        ? live.fresh().then((ok) => {
+            if (ok && live.session) return live.session.access_token;
+            if (live.session) throw new Error('could not renew the sign-in');
+            return null;
+          })
+        : this.host.raceToken()
+    );
   }
 
   onRace(type, m) {
