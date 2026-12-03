@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { mulberry32 } from '../core/rng.js';
 import { biomeAt } from '../core/course.js';
+import { modelGeometry, modelTexture } from './model-data.js';
+import { PROP_MODELS } from './prop-models.js';
 
 const col = (hex) => new THREE.Color(hex);
 
@@ -47,131 +49,6 @@ function merge(list) {
   return out;
 }
 
-function pineGeo() {
-  // Chunky cartoon pine: fat scalloped tiers, bright green, crisp snow caps.
-  const trunk = paint(new THREE.CylinderGeometry(0.26, 0.34, 1.1, 6).translate(0, 0.55, 0), (c) => c.set('#8a4b2a'));
-  const parts = [trunk];
-  const tiers = [
-    [1.75, 2.3, 0.75, '#12a060'],
-    [1.4, 2.1, 2.1, '#1cc074'],
-    [1.0, 1.9, 3.4, '#3ee08e'],
-  ];
-  for (const [r, h, y, hex] of tiers) {
-    const green = col(hex);
-    const dark = col(hex).multiplyScalar(0.72);
-    const snow = col('#ffffff');
-    parts.push(
-      paint(new THREE.ConeGeometry(r, h, 8).translate(0, y + h / 2, 0), (c, x, py, z, nx, ny) => {
-        const t = (py - y) / h;
-        c.copy(t > 0.5 ? snow : ny < -0.5 ? dark : green);
-      })
-    );
-  }
-  parts.push(paint(new THREE.SphereGeometry(0.3, 6, 5).translate(0, 5.35, 0), (c) => c.set('#ffffff')));
-  return merge(parts);
-}
-
-function rockGeo(seed, enemy) {
-  const rng = mulberry32(seed);
-  const g = new THREE.IcosahedronGeometry(1, 1);
-  const pos = g.attributes.position;
-  // Jitter by vertex direction so shared vertices stay welded.
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const k = 0.82 + 0.3 * Math.abs(Math.sin(x * 5.1 + seed) * Math.cos(y * 4.3 + z * 3.7 + seed));
-    pos.setXYZ(i, x * k, y * k * 0.95 + 0.35, z * k);
-  }
-  void rng;
-  void enemy;
-  const dark = col('#3b3f8a');
-  const mid = col('#6b74d6');
-  const snow = col('#ffffff');
-  return paint(g, (c, x, y, z, nx, ny) => c.copy(ny > 0.62 ? snow : ny > 0.1 ? mid : dark));
-}
-
-function logGeo() {
-  const bark = col('#6b452b');
-  const barkDark = col('#4d3120');
-  const snow = col('#f3f8fd');
-  const end = col('#d9b07a');
-  const body = paint(new THREE.CylinderGeometry(0.34, 0.34, 1, 10).rotateZ(Math.PI / 2).translate(0, 0.34, 0), (c, x, y, z, nx, ny) => {
-    if (Math.abs(nx) > 0.9) c.copy(end);
-    else c.copy(ny > 0.45 ? snow : ny < -0.2 ? barkDark : bark);
-  });
-  return body;
-}
-
-function ridgeGeo() {
-  const ice = col('#7fdcf5');
-  const deep = col('#2f9cc9');
-  const tip = col('#f2fdff');
-  const parts = [];
-  const n = 7;
-  for (let i = 0; i < n; i++) {
-    const h = 0.62 + 0.42 * ((i * 7) % 4) / 3;
-    const g = new THREE.ConeGeometry(0.5 / n + 0.07, h, 4)
-      .rotateY(i * 1.3)
-      .rotateZ(((i % 3) - 1) * 0.22)
-      .translate(-0.5 + (i + 0.5) / n, h / 2, ((i * 5) % 3 - 1) * 0.16);
-    parts.push(paint(g, (c, x, y) => c.copy(y > h * 0.62 ? tip : y > h * 0.25 ? ice : deep)));
-  }
-  parts.push(paint(new THREE.BoxGeometry(1, 0.22, 0.9).translate(0, 0.11, 0), (c, x, y, z, nx, ny) => c.copy(ny > 0.5 ? tip : deep)));
-  return merge(parts);
-}
-
-function rampGeo() {
-  // Wedge rising towards -z (downhill). Unit: 1 wide, 1 long, 1 high.
-  const stripes = 5;
-  const pos = [];
-  const colr = [];
-  const orange = col('#ff7a1e');
-  const white = col('#fff6e8');
-  const side = col('#274b7a');
-  const push = (a, b, c2, colour) => {
-    pos.push(...a, ...b, ...c2);
-    for (let i = 0; i < 3; i++) colr.push(colour.r, colour.g, colour.b);
-  };
-  for (let i = 0; i < stripes; i++) {
-    const x0 = -0.5 + i / stripes;
-    const x1 = -0.5 + (i + 1) / stripes;
-    const c = i % 2 ? white : orange;
-    // Curved kicker: three segments.
-    const prof = [[0.5, 0], [0.1, 0.22], [-0.25, 0.58], [-0.5, 1]];
-    for (let s = 0; s < 3; s++) {
-      const [z0, y0] = prof[s];
-      const [z1, y1] = prof[s + 1];
-      push([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], c);
-      push([x0, y0, z0], [x1, y1, z1], [x0, y1, z1], c);
-    }
-  }
-  // Sides and back.
-  for (const sx of [-0.5, 0.5]) {
-    const a = [sx, 0, 0.5];
-    const b = [sx, 0, -0.5];
-    const t = [sx, 1, -0.5];
-    const m = [sx, 0.22, 0.1];
-    const m2 = [sx, 0.58, -0.25];
-    if (sx < 0) {
-      push(a, m, b, side);
-      push(m, m2, b, side);
-      push(m2, t, b, side);
-    } else {
-      push(a, b, m, side);
-      push(m, b, m2, side);
-      push(m2, b, t, side);
-    }
-  }
-  push([-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 1, -0.5], side);
-  push([-0.5, 0, -0.5], [0.5, 1, -0.5], [-0.5, 1, -0.5], side);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
 function archGeo() {
   const ice = col('#8fdcf2');
   const deep = col('#3a9fcf');
@@ -206,15 +83,13 @@ export const INK = '#14182a';
 const OUT_VERT = /* glsl */ `
 uniform float uWidth;
 varying float vDepth;
+#include <skinning_pars_vertex>
 void main() {
-  vec3 p = position + normal * uWidth;
-  #ifdef USE_INSTANCING
-  vec4 mv = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
-  #else
-  vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  #endif
-  vDepth = -mv.z;
-  gl_Position = projectionMatrix * mv;
+  vec3 transformed = position + normal * uWidth;
+  #include <skinbase_vertex>
+  #include <skinning_vertex>
+  #include <project_vertex>
+  vDepth = -mvPosition.z;
 }`;
 const OUT_FRAG = /* glsl */ `
 uniform vec3 uInk;
@@ -283,31 +158,6 @@ export function toonRamp() {
   RAMP.minFilter = RAMP.magFilter = THREE.NearestFilter;
   RAMP.needsUpdate = true;
   return RAMP;
-}
-
-function coinGeo() {
-  // A chunky coin: dark rim, raised face, embossed six-point snowflake.
-  const rim = col('#d9801a');
-  const edge = col('#b8660f');
-  const face = col('#ffc93c');
-  const hi = col('#fff0b0');
-  const parts = [
-    paint(new THREE.CylinderGeometry(0.5, 0.5, 0.14, 18).rotateX(Math.PI / 2), (c, x, y, z, nx, ny, nz) => c.copy(Math.abs(nz) > 0.5 ? rim : edge)),
-    paint(new THREE.CylinderGeometry(0.39, 0.41, 0.2, 18).rotateX(Math.PI / 2), (c, x, y, z, nx, ny, nz) => c.copy(Math.abs(nz) > 0.5 ? face : rim)),
-    paint(new THREE.CylinderGeometry(0.09, 0.09, 0.27, 6).rotateX(Math.PI / 2), (c) => c.copy(hi)),
-  ];
-  for (let i = 0; i < 3; i++) parts.push(paint(new THREE.BoxGeometry(0.56, 0.075, 0.25).rotateZ((i * Math.PI) / 3), (c) => c.copy(hi)));
-  return merge(parts);
-}
-
-function candyPoleGeo() {
-  const parts = [];
-  for (let i = 0; i < 6; i++) {
-    const hex = i % 2 ? '#ffffff' : '#ff3355';
-    parts.push(paint(new THREE.CylinderGeometry(0.09, 0.09, 0.3, 6).translate(0, 0.15 + i * 0.3, 0), (c) => c.set(hex)));
-  }
-  parts.push(paint(new THREE.SphereGeometry(0.17, 7, 5).translate(0, 1.95, 0), (c) => c.set('#ffd23f')));
-  return merge(parts);
 }
 
 function gateGeo() {
@@ -403,7 +253,6 @@ export class Props {
 
     const lambert = (extra) => { const o = Object.assign({ vertexColors: true, gradientMap: toonRamp() }, extra || {}); delete o.flatShading; return new THREE.MeshToonMaterial(o); };
     const iceMat = lambert({ emissive: '#1d8fc5', emissiveIntensity: 0.55 });
-    const reward = CONFIG.look.rewardColor;
     this.sets = {};
     this.outlines = [];
     const add = (name, geo, mat, count, order, ink) => {
@@ -423,18 +272,29 @@ export class Props {
         this.outlines.push([hull, this.sets[name]]);
       }
     };
-    add('pine', pineGeo(), lambert(), 90, 0, 0.038);
-    add('boulder', rockGeo(11, CONFIG.look.enemyColor), lambert(), 70, 0, 0.029);
+    const art = (name, source, count, width = 0) => {
+      const data = PROP_MODELS[source];
+      add(name, modelGeometry(data), new THREE.MeshLambertMaterial({ map: modelTexture(data.map) }), count, 0, width);
+    };
+    art('pine', 'pine', 90);
+    art('boulder', 'rock', 70, 0.022);
     add('pillar', pillarGeo(), iceMat, 10, 0, 0.05);
-    add('log', logGeo(), lambert(), 40, 0, 0.021);
-    add('ridge', ridgeGeo(), iceMat, 40, 0, 0.021);
-    add('ramp', rampGeo(), lambert({ side: THREE.DoubleSide }), 8, 0, 0.017);
+    art('log', 'log', 40, 0.018);
+    art('ridge', 'ice', 40, 0.018);
+    art('ramp', 'ramp', 8, 0.017);
     add('rib', archGeo(), iceMat, 90, 0, 0.013);
-    add('flag', candyPoleGeo(), lambert(), 60, 0, 0.013);
+    art('flag', 'lamp', 60);
     add('cflag', flagGeo(), lambert(), 12);
     add('gate', gateGeo(), lambert({ side: THREE.DoubleSide }), 3, 0, 0.029);
     add('bump', new THREE.SphereGeometry(1, 8, 5), new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: toonRamp() }), 280);
-    add('flake', coinGeo(), lambert({ emissive: '#ff9a1e', emissiveIntensity: 0.1 }), 240, 0, 0.03);
+    // An unlit share of the painted gold keeps the embossed face legible
+    // when it spins away from the sun or passes under the storm lighting.
+    const coinMap = modelTexture(PROP_MODELS.coin.map);
+    const coinMat = new THREE.MeshPhongMaterial({
+      map: coinMap, emissive: '#ffe3a2', emissiveMap: coinMap, emissiveIntensity: 0.75,
+      specular: '#ffe2a6', shininess: 22,
+    });
+    add('flake', modelGeometry(PROP_MODELS.coin), coinMat, 240, 0, 0.014);
 
     // Ground decals.
     const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -522,8 +382,12 @@ export class Props {
     add('crevasse', flat, new THREE.ShaderMaterial({ uniforms: this.crevUniforms, vertexShader: CREV_VERT, fragmentShader: CREV_FRAG, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 8, 1);
 
     // Off-piste dressing.
-    add('sPine', pineGeo(), lambert(), 240, 0, 0.038);
-    add('sRock', rockGeo(5, '#59626d'), lambert(), 60, 0, 0.021);
+    const pineCards = PROP_MODELS.pine2.cards;
+    add('sPine', modelGeometry(pineCards), new THREE.MeshLambertMaterial({
+      map: modelTexture(pineCards.map), alphaTest: 0.35,
+    }), 240);
+    art('sPineNear', 'pine2', 240);
+    art('sRock', 'cluster', 60);
     add('sSerac', seracGeo(), iceMat, 70, 0, 0.025);
     add('sSnowman', snowmanGeo(), lambert(), 26, 0, 0.021);
     // No balloons (owner, 2026-11-26).
@@ -605,7 +469,11 @@ export class Props {
           continue;
         }
         const sink = kind === 'sPine' ? 0.15 : 0.3 * it.s;
-        this.put(kind, it.x, y - sink, -(it.d - dist), it.s, kind === 'sPine' ? it.s : it.s * 0.9, it.s, it.yaw);
+        const z = dist - it.d;
+        // Distance from the piste edge is fixed for the life of each tree.
+        // Inner trees keep their 3D branches as the rider passes them.
+        const batch = kind === 'sPine' && Math.abs(it.x) < 11.8 ? 'sPineNear' : kind;
+        this.put(batch, it.x, y - sink, z, it.s, kind === 'sPine' ? it.s : it.s * 0.9, it.s, it.yaw);
       }
     }
   }

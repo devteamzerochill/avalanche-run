@@ -109,6 +109,8 @@ fs.writeFileSync(path.join(dist, 'web/index.html'), page(`<style>${css}</style>`
 for (const file of Object.values(GUIDE_ART)) {
   fs.copyFileSync(path.join(root, file), path.join(dist, 'web', file));
 }
+// Zero Chill brand files for the sign-in button (logo, Orbitron; docs/sign-in.md).
+fs.cpSync(path.join(root, 'assets/brand'), path.join(dist, 'web/assets/brand'), { recursive: true });
 const audioDir = path.join(root, 'assets/audio');
 const audio = fs.readdirSync(audioDir).filter((f) => f.endsWith('.mp3'));
 for (const f of audio) fs.copyFileSync(path.join(audioDir, f), path.join(dist, 'web/assets/audio', f));

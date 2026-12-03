@@ -63,3 +63,53 @@ test('outdated build requires a usable listing for the actual app', async () => 
     await assert.rejects(checkInstalledBuild(config, platform, info, null, api(42, { [platform + '.update_url']: value })));
   }
 });
+
+test('native launch waits for Retry, offers the store, then boots once when the minimum is lowered', async t => {
+  const { CONFIG } = await import('../src/config.js');
+  const { checkLaunchVersion } = await import('../src/ui/version-gate.js');
+  const elements = new Map();
+  const documentStub = new EventTarget();
+  documentStub.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, Object.assign(new EventTarget(), {
+      focus() {}, showModal() { this.open = true; }, close() { this.open = false; },
+    }));
+    return elements.get(id);
+  };
+  let started = 0, opened;
+  const windowStub = {
+    __APP: true,
+    Capacitor: { getPlatform: () => 'android', Plugins: { App: { getInfo: async () => info } } },
+    open: url => { opened = url; },
+  };
+  const oldConfig = CONFIG.remoteConfig;
+  const originalGlobals = ['window','document'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    CONFIG.remoteConfig = oldConfig;
+    for (const [key, descriptor] of originalGlobals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  CONFIG.remoteConfig = config;
+  globalThis.window = windowStub;
+  globalThis.document = documentStub;
+  const network = t.mock.method(globalThis, 'fetch', offline);
+  checkLaunchVersion(new URLSearchParams('mockVersion=retry'), () => started++);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(elements.get('versionGate').open, true);
+  assert.equal(elements.get('versionAction').textContent, 'Retry');
+  assert.equal(started, 0);
+  network.mock.mockImplementation(api(42));
+  await elements.get('versionAction').onclick();
+  assert.equal(elements.get('versionAction').textContent, 'Update');
+  elements.get('versionAction').onclick();
+  assert.equal(opened, links.android);
+  assert.equal(started, 0);
+  network.mock.mockImplementation(api(41));
+  documentStub.dispatchEvent(new Event('visibilitychange'));
+  documentStub.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(started, 1);
+  assert.equal(elements.get('versionGate').open, false);
+  assert.equal(elements.get('app').inert, false);
+});

@@ -12,6 +12,8 @@ import { CONFIG } from '../config.js';
 const GAME = 'avalanche_run';
 const SESSION_KEY = 'avalanche-run-live-session';
 const store = () => (APP ? localStorage : sessionStorage);
+const SSO_PENDING_KEY = 'avalanche-run-sso-pending'; // verifier and state while the player is in the browser
+const SSO_SCOPE = 'openid email profile offline_access';
 const RETRY_DELAYS = [700, 1400, 2800, 5600]; // the website's helper: five attempts in all
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,6 +45,20 @@ export function liveRequested() {
   return !!liveTarget();
 }
 
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomB64 = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+const plugins = () => (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins) || {};
+
+// The signed-in player from an access token's claims (an OAuth token reply has no user object).
+function tokenUser(token) {
+  try {
+    const c = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return { id: c.sub, email: c.email };
+  } catch (err) {
+    return null;
+  }
+}
+
 class ApiError extends Error {
   constructor(status, body) {
     super((body && (body.message || body.msg || body.error_description || body.error)) || 'HTTP ' + status);
@@ -64,6 +80,8 @@ export class LiveBackend {
     this.session = this.loadSession();
     this.runs = new Map(); // attempt -> server run id
     this.startSeq = 0;
+    this.sso = APP && target.sso && plugins().Browser && plugins().App ? target.sso : null;
+    if (this.sso) this.listenSso();
   }
 
   // --- session ---------------------------------------------------------------
@@ -77,7 +95,8 @@ export class LiveBackend {
   }
 
   saveSession(s) {
-    this.session = s && s.access_token ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600), user: s.user ? { id: s.user.id, email: s.user.email } : null } : null;
+    // kind 'oauth': from Zero Chill sign-in, refreshed at the OAuth token endpoint.
+    this.session = s && s.access_token ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600), user: s.user ? { id: s.user.id, email: s.user.email } : null, kind: s.kind || 'password' } : null;
     try {
       if (this.session) store().setItem(SESSION_KEY, JSON.stringify(this.session));
       else store().removeItem(SESSION_KEY);
@@ -101,6 +120,90 @@ export class LiveBackend {
     return json;
   }
 
+  // OAuth token endpoint (form-encoded, as the handoff specifies).
+  async oauthToken(params) {
+    const res = await fetch(this.url + '/auth/v1/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', apikey: this.key },
+      body: new URLSearchParams(params).toString(),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, json);
+    return json;
+  }
+
+  // Zero Chill sign-in (docs/sign-in.md): zerochill.com in the phone's own browser, then
+  // back through the app link with a code. Resolves once signed in; rejects with
+  // .code 'cancelled' (browser closed), 'denied', 'state' or the server's message.
+  async signInSso() {
+    const verifier = randomB64(48);
+    const state = randomB64(16);
+    const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    try {
+      // localStorage, not memory: the phone may close the app while the player is in the browser.
+      localStorage.setItem(SSO_PENDING_KEY, JSON.stringify({ verifier, state }));
+    } catch (err) {}
+    this.ssoPending = { verifier, state };
+    const q = new URLSearchParams({ client_id: this.sso.clientId, response_type: 'code', redirect_uri: this.sso.redirect, scope: SSO_SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256' });
+    const url = this.url + '/auth/v1/oauth/authorize?' + q.toString().replace(/\+/g, '%20');
+    return new Promise((resolve, reject) => {
+      this.ssoWait = { resolve, reject };
+      plugins().Browser.open({ url }).catch((err) => this.ssoEnd(err));
+    });
+  }
+
+  listenSso() {
+    const { App, Browser } = plugins();
+    App.addListener('appUrlOpen', (e) => this.ssoReturn(e && e.url));
+    // Opened by the link itself (the app was closed while the player signed in).
+    if (App.getLaunchUrl) App.getLaunchUrl().then((r) => r && this.ssoReturn(r.url)).catch(() => {});
+    // The player closed the browser. The link can land just after, so wait a moment.
+    Browser.addListener('browserFinished', () => {
+      if (this.ssoWait) setTimeout(() => this.ssoEnd(Object.assign(new Error('cancelled'), { code: 'cancelled' })), 2500);
+    });
+  }
+
+  async ssoReturn(url) {
+    if (!url || !url.startsWith(this.sso.redirect)) return;
+    plugins().Browser.close().catch(() => {});
+    let pending = this.ssoPending;
+    try {
+      pending = pending || JSON.parse(localStorage.getItem(SSO_PENDING_KEY) || 'null');
+      localStorage.removeItem(SSO_PENDING_KEY);
+    } catch (err) {}
+    this.ssoPending = null;
+    const p = new URLSearchParams(url.split('?')[1] || '');
+    const fail = (code, msg) => this.ssoEnd(Object.assign(new Error(msg || code), { code }));
+    if (!pending || p.get('state') !== pending.state) return fail('state');
+    if (p.get('error')) return fail(p.get('error') === 'access_denied' ? 'denied' : p.get('error'), p.get('error_description'));
+    try {
+      const n = await this.oauthToken({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: this.sso.redirect, client_id: this.sso.clientId, code_verifier: pending.verifier });
+      this.saveSession({ ...n, kind: 'oauth', user: n.user || tokenUser(n.access_token) });
+      this.pushAll();
+      this.ssoEnd(null);
+    } catch (err) {
+      this.ssoEnd(err);
+    }
+  }
+
+  // Settle the waiting signInSso() once (a late "browser closed" after success is ignored).
+  ssoEnd(err) {
+    const w = this.ssoWait;
+    this.ssoWait = null;
+    if (!w) return;
+    if (err) w.reject(err);
+    else w.resolve();
+  }
+
+  // The name players know them by on zerochill.com, for the welcome after signing in.
+  async playerName() {
+    const u = this.session && this.session.user;
+    if (!u) return '';
+    const rows = await this.call('GET', '/rest/v1/profiles?select=display_name,username&id=eq.' + u.id, null, true).catch(() => null);
+    const r = Array.isArray(rows) ? rows[0] : null;
+    return (r && (r.display_name || r.username)) || (u.email || '').split('@')[0];
+  }
+
   async signIn(email, password) {
     this.saveSession(await this.auth('password', { email, password }));
     this.pushAll();
@@ -108,8 +211,10 @@ export class LiveBackend {
 
   async signOut() {
     const token = this.session && this.session.access_token;
+    // A Zero Chill sign-in is only forgotten here (the handoff): /logout would end the player's website session too.
+    const oauth = this.session && this.session.kind === 'oauth';
     this.saveSession(null);
-    if (token) fetch(this.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: this.key, Authorization: 'Bearer ' + token } }).catch(() => {});
+    if (token && !oauth) fetch(this.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: this.key, Authorization: 'Bearer ' + token } }).catch(() => {});
     this.pushAll();
   }
 
@@ -119,7 +224,9 @@ export class LiveBackend {
     if (!s) return false;
     if (!force && s.expires_at - 60 > Date.now() / 1000) return true;
     if (this.refreshing) return this.refreshing;
-    this.refreshing = this.auth('refresh_token', { refresh_token: s.refresh_token })
+    // Refresh tokens rotate: always keep the new one.
+    const renew = s.kind === 'oauth' ? this.oauthToken({ grant_type: 'refresh_token', refresh_token: s.refresh_token, client_id: this.sso ? this.sso.clientId : CONFIG.online.sso.clientId }).then((n) => ({ ...n, kind: 'oauth', user: n.user || tokenUser(n.access_token) || s.user })) : this.auth('refresh_token', { refresh_token: s.refresh_token });
+    this.refreshing = renew
       .then((n) => {
         this.saveSession(n);
         return true;

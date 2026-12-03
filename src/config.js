@@ -16,6 +16,9 @@ export const CONFIG = {
     url: 'https://llnwrhbftwtgkzpvsbwj.supabase.co',
     anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxsbndyaGJmdHd0Z2t6cHZzYndqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2NTQwNTMsImV4cCI6MjEwMDIzMDA1M30.hORRWT3nwtRtSrmk_qu8pTg2g3pBBQAXZGbZxFkGj4Q',
     profile: true, // live since migration 0313 (2026-11-24)
+    // Zero Chill sign-in in the phone's browser (OAuth 2.1 + PKCE, public client; docs/sign-in.md).
+    // The client id and app link come from the backend team's handoff (2026-12-02).
+    sso: { clientId: '2bc24b90-dad8-4222-8363-c4ba64b709e7', redirect: 'avalancherun://auth/callback' },
   },
   // Endurance race (docs/endurance-race.md), opt-in with ?race. The race server
   // replays every rider with these same settings; it sends its own values with
@@ -305,7 +308,7 @@ export const RIDERS = [
   { id: 'blush', cost: 1000, fur: '#E8642A', cream: '#FFF3E6', hoodie: '#E8457A', trim: '#3FD0F5', shorts: '#2B2140', shortsTrim: '#3FD0F5', glove: '#2B2140', gear: '#3FD0F5' },
   { id: 'frost', cost: 5000, fur: '#EEF4FA', cream: '#FFFFFF', hoodie: '#3FD0F5', trim: '#16406B', shorts: '#16406B', shortsTrim: '#F07A1E', glove: '#16406B', gear: '#F07A1E' },
   // Shards shop (DECISIONS 68): `shards` is the price in Shards (cost -1: never for snowflakes); `fx` a material effect.
-  { id: 'galaxy', cost: -1, shards: 1500, fx: 'galaxy', fur: '#E8622A', cream: '#FFF3E6', hoodie: '#1A1240', trim: '#B57CFF', shorts: '#120C2E', shortsTrim: '#FF7AD9', glove: '#120C2E', gear: '#5EE7FF' },
+  { id: 'galaxy', cost: -1, shards: 1500, fx: 'galaxy', fur: '#8067CA', cream: '#E5DBFF', hoodie: '#1A1240', trim: '#B57CFF', shorts: '#120C2E', shortsTrim: '#FF7AD9', glove: '#120C2E', gear: '#5EE7FF' },
   { id: 'gold', cost: -1, shards: 1500, fx: 'gold', fur: '#E8B530', cream: '#FFE9A8', hoodie: '#C8901E', trim: '#FFE07A', shorts: '#9A6A12', shortsTrim: '#FFE07A', glove: '#9A6A12', gear: '#FFF1B8' },
   { id: 'yeti', cost: -1, fur: '#5E6B7D', cream: '#F4F7FB', hoodie: '#F4F7FB', trim: '#7A5CFF', shorts: '#DDE7F0', shortsTrim: '#7A5CFF', glove: '#7A5CFF', gear: '#7A5CFF' },
 ];

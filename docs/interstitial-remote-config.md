@@ -41,3 +41,17 @@ The phone client reads each key using the public game-ID/key endpoint. For examp
 - With a configured service, an incomplete, invalid, failed or expired policy suppresses interstitials. Players still get their results. Before API rollout, Avalanche Run uses the bundled pacing values.
 
 To connect staging, set `CONFIG.remoteConfig.baseUrl` in `src/config.js` to the website team's absolute HTTPS API base ending in `/api/v1` and allow reads from the mobile app origins.
+
+## Staging cutover for launch and ads
+
+The website team supplies the HTTPS API base ending in `/api/v1`, the verified numeric iOS App Store listing ID, and the eight seeded keys: the four ad settings above plus `android.min_build`, `android.update_url`, `ios.min_build`, and `ios.update_url`. The two minimums are positive JSON integers and the URLs are strings. Use the installed native build number when choosing the initial minimum.
+
+Run the read-only probe from the game repository:
+
+```sh
+node tools/check-remote-config.mjs "$STAGING_API_BASE" "$IOS_APP_STORE_ID"
+```
+
+It reads and validates both platforms’ values, checks both store destinations, and checks CORS for the mobile origins. For a staging app build, set `CONFIG.remoteConfig.baseUrl` to that API base and `iosStoreId` to the listing ID as a string. Rebuild and sync the mobile app. Browser playtests can still use the mock links.
+
+On a staging device, check a supported build, an outdated build, return from the store, and Retry after lowering the minimum. With no recent minimum, an outage blocks play. A validated minimum can cover a transient outage for 15 minutes. A missing or invalid minimum invalidates the cached copy. For ads, turn the staging switch off, resume the app and verify that interstitials stop. Restore the intended staging values after the playtest.

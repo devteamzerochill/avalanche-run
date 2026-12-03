@@ -351,18 +351,25 @@ body.q-low *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importa
 
 /* ---------- logo ---------- */
 .logo{line-height:0;top:calc(env(safe-area-inset-top,0px) + 7%)}
-.logo svg{width:min(calc(90*var(--vw)),calc(430px*var(--s)));height:auto;overflow:visible;filter:drop-shadow(0 10px 18px rgba(12,28,53,.35))}
+/* The logo is stacked layers (DECISIONS 97): the puffs and streaks are each their own
+   small layer moved only by transform and opacity, and the shadow is one still blurred
+   copy behind, so the animation never makes iOS redraw the whole logo each frame. */
+.lg-art{position:relative;margin:0 auto;width:min(calc(90*var(--vw)),calc(430px*var(--s)))}
+.lg-art svg{display:block;overflow:visible}
+.lg-base{position:relative;width:100%;height:auto}
+.lg-shadow,.lg-arc,.lg-top{position:absolute;left:0;top:0;width:100%;height:100%}
+.lg-shadow{transform:translateY(10px);filter:brightness(0) blur(9px);opacity:.35}
+.lg-puff,.lg-streak{position:absolute;will-change:transform}
 .lg-word,.lg-run{font-family:"Arial Black","Avenir Next","Segoe UI Black","Helvetica Neue","PingFang SC",Impact,sans-serif;font-weight:900;font-style:italic}
 .lg-word{font-size:64px;fill:#fff;stroke:#14182a;stroke-width:7px;paint-order:stroke;stroke-linejoin:round}
 .lg-run{font-size:196px}
-.lg-streaks path{animation:lgstreak 1.1s linear infinite}
-.lg-streaks path:nth-child(2){animation-delay:.25s}.lg-streaks path:nth-child(3){animation-delay:.5s}
-@keyframes lgstreak{0%{transform:translateX(40px);opacity:0}30%{opacity:1}100%{transform:translateX(-50px);opacity:0}}
-.lg-puffs circle{animation:lgpuff 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
-.lg-puffs circle:nth-child(2n){animation-delay:.6s}.lg-puffs circle:nth-child(3n){animation-delay:1.2s}
+.lg-puff{animation:lgpuff 2.4s ease-in-out infinite}
 @keyframes lgpuff{50%{transform:scale(1.12)}}
-body.reduced .lg-streaks path,body.reduced .lg-puffs circle{animation:none}
-@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) .logo{top:auto}body:not(.portrait-lock) .logo svg{width:min(calc(36*var(--vw)),300px)}}
+/* 40 and 50 logo units of travel, as a share of the streak layer's 106-unit width */
+.lg-streak{animation:lgstreak 1.1s linear infinite}
+@keyframes lgstreak{0%{transform:translateX(37.74%);opacity:0}30%{opacity:1}100%{transform:translateX(-47.17%);opacity:0}}
+body.reduced .lg-puff,body.reduced .lg-streak{animation:none}
+@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) .logo{top:auto}body:not(.portrait-lock) .lg-art{width:min(calc(36*var(--vw)),300px)}}
 
 /* ================= arcade motion ================= */
 @keyframes scrollx{to{background-position:64px 0}}
@@ -377,12 +384,14 @@ body.reduced .lg-streaks path,body.reduced .lg-puffs circle{animation:none}
 
 /* --- dotted lines that march --- */
 .card-head{position:relative}
-.card-head::after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:6px;background:radial-gradient(circle,var(--reward) 0 2.4px,transparent 3px) 0 0/16px 6px repeat-x;animation:dotsmarch .5s linear infinite}
 
 /* --- title: scrolling pattern band behind the buttons --- */
-#title::before{content:"";position:absolute;left:-10%;right:-10%;bottom:-4%;height:44%;transform:skewY(-4deg);pointer-events:none;
-  background:radial-gradient(circle,rgba(255,255,255,.13) 0 5px,transparent 6px) 0 0/28px 28px,linear-gradient(180deg,rgba(27,79,214,0) 0,rgba(27,79,214,.72) 26%,rgba(20,24,42,.94) 100%);
-  animation:scrolldiag 2.2s linear infinite;border-top:5px dotted rgba(255,255,255,.75)}
+#title .tband{position:absolute;left:-10%;right:-10%;bottom:-4%;height:44%;transform:skewY(-4deg);pointer-events:none;overflow:hidden;
+  background:linear-gradient(180deg,rgba(27,79,214,0) 0,rgba(27,79,214,.72) 26%,rgba(20,24,42,.94) 100%);border-top:5px dotted rgba(255,255,255,.75)}
+/* Only the dot layer moves, by one tile, as a transform (DECISIONS 97): iOS slides it
+   instead of repainting the whole band every frame, as it did for a moving background. */
+#title .tband i{position:absolute;top:-28px;left:-28px;right:0;bottom:0;background:radial-gradient(circle,rgba(255,255,255,.13) 0 5px,transparent 6px) 0 0/28px 28px;will-change:transform;animation:slide28d 1.4s linear infinite}
+@keyframes slide28d{to{transform:translate(28px,28px)}}
 #title>*{position:relative}
 #title .title-top,#title .logo{position:absolute}
 .logo{animation:logoin .9s cubic-bezier(.2,1.5,.4,1) both,logobob 3.2s 1s ease-in-out infinite}
@@ -418,9 +427,10 @@ body.reduced .lg-streaks path,body.reduced .lg-puffs circle{animation:none}
 #zone{position:absolute;left:0;right:0;top:76%;height:calc(92px*var(--s));pointer-events:none;z-index:4;visibility:hidden}
 #zone.go{visibility:visible}
 .zband,.zband2{position:absolute;left:-20%;right:-20%;transform:skewY(-5deg) translateX(-130%)}
-.zband{top:14%;height:58%;background:repeating-linear-gradient(-45deg,#1b4fd6 0 16px,#2a63f0 16px 32px);background-size:46px 46px;border-top:4px solid #fff;border-bottom:4px solid var(--ink)}
+.zband{top:14%;height:58%;overflow:hidden;border-top:4px solid #fff;border-bottom:4px solid var(--ink)}
+.zband::before{content:"";position:absolute;top:0;bottom:0;left:-44px;right:0;background:repeating-linear-gradient(-45deg,#1b4fd6 0 16px,#2a63f0 16px 32px);background-size:46px 46px}
 .zband2{top:74%;height:14%;background:var(--reward);transform:skewY(-5deg) translateX(130%)}
-.zdots{position:absolute;left:0;right:0;top:2%;height:8px;background:radial-gradient(circle,#fff 0 3px,transparent 3.6px) 0 0/24px 8px repeat-x;transform:skewY(-5deg);opacity:0}
+.zdots{position:absolute;left:-24px;right:0;top:2%;height:8px;background:radial-gradient(circle,#fff 0 3px,transparent 3.6px) 0 0/24px 8px repeat-x;transform:skewY(-5deg);opacity:0}
 .zname{position:absolute;left:6%;top:16%;font-size:calc(32px*var(--s));font-weight:900;font-style:italic;color:#fff;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 4px 0 var(--ink);transform:rotate(-5deg) translateX(calc(140*var(--vw)));white-space:nowrap}
 .zsub{position:absolute;right:6%;top:78%;font-size:calc(14px*var(--s));font-weight:900;font-style:italic;color:var(--ink);transform:rotate(-5deg) translateX(-640px);white-space:nowrap}
 #zone.go .zband{animation:zin 2.6s cubic-bezier(.2,.9,.3,1) both,scrollx .8s linear infinite}
@@ -446,7 +456,6 @@ body.reduced .lg-streaks path,body.reduced .lg-puffs circle{animation:none}
 #banner.count::before,#banner.go::before,#banner.gold::before{height:calc(70px*var(--s));animation:scrollx .7s linear infinite;border-top:3px dotted #fff;border-bottom:3px dotted #fff}
 #banner.gold::before{height:calc(46px*var(--s))}
 #meterFill{background-size:23px 23px;animation:scrolldiag 1.2s linear infinite}
-#mirror::after{content:"";position:absolute;left:8px;right:8px;bottom:-12px;height:6px;background:radial-gradient(circle,#fff 0 2.4px,transparent 3px) 0 0/14px 6px repeat-x;animation:dotsmarch .45s linear infinite}
 
 /* --- cards and end card --- */
 .card{animation:cardpop .42s cubic-bezier(.2,1.4,.4,1) both}
@@ -467,30 +476,26 @@ body.reduced .lg-streaks path,body.reduced .lg-puffs circle{animation:none}
 .end-btns .btn.primary{animation:popin .45s 1s both,scrollx 1s linear infinite}
 .toast{animation:toast2 3.2s both}
 @keyframes toast2{0%{transform:translateY(-40px) scale(.6) rotate(-6deg);opacity:0}7%{transform:scale(1.1) rotate(2deg);opacity:1}11%,88%{transform:none;opacity:1}100%{transform:translateX(120%) skewX(-14deg);opacity:0}}
-@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) .end-head{margin:-10px -14px 2px;padding:8px}body:not(.portrait-lock) #zone{top:70%}body:not(.portrait-lock) .zname{font-size:calc(30px*var(--s))}body:not(.portrait-lock) #title::before{height:100%;bottom:0;transform:none;border-top:0;border-right:5px dotted rgba(255,255,255,.75)}}
-body.reduced #title::before,body.reduced .btn.primary,body.reduced .btn.primary::after,body.reduced .end-head,body.reduced .card-head::after,body.reduced #meterFill,body.reduced .nav button i,body.reduced .logo,body.reduced #mirror::after{animation:none}
+@media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) .end-head{margin:-10px -14px 2px;padding:8px}body:not(.portrait-lock) #zone{top:70%}body:not(.portrait-lock) .zname{font-size:calc(30px*var(--s))}body:not(.portrait-lock) #title .tband{height:100%;bottom:0;transform:none;border-top:0;border-right:5px dotted rgba(255,255,255,.75)}}
+body.reduced #title .tband i,body.reduced .btn.primary,body.reduced .btn.primary::after,body.reduced .end-head,body.reduced .march i,body.reduced #meterFill,body.reduced .nav button i,body.reduced .logo{animation:none}
 body.reduced #wipe,body.reduced #zone{display:none}
 
 /* ================= seamless loops =================
    Every scrolling pattern moves by exactly one tile, and 45-degree stripes are
    sized so one tile holds exactly one stripe pair (tile = pair width x sqrt 2). */
 @keyframes loop{to{background-position:var(--lx,40px) var(--ly,0)}}
-@keyframes looptitle{to{background-position:28px 28px,0 0}}
-#title::before{animation:looptitle 1.4s linear infinite}
 .btn.primary{background:repeating-linear-gradient(-45deg,#ffe14d 0 14.1421px,#ffc61e 14.1421px 28.2843px);background-size:40px 40px;--lx:40px;animation:loop .9s linear infinite}
 .btn.big{animation:popin .55s .2s both,loop .9s linear infinite,breathe 1.8s 1s ease-in-out infinite}
 .end-btns .btn.primary{animation:popin .45s 1s both,loop .9s linear infinite}
 .end-head{background:repeating-linear-gradient(-45deg,#ff3355 0 14.1421px,#e01846 14.1421px 28.2843px);background-size:40px 40px;--lx:40px;animation:loop .9s linear infinite}
 #banner::before{background:repeating-linear-gradient(-45deg,rgba(27,79,214,.85) 0 14.1421px,rgba(42,99,240,.85) 14.1421px 28.2843px);background-size:40px 40px}
 #banner.count::before,#banner.go::before,#banner.gold::before{--lx:40px;animation:loop .7s linear infinite}
-.zband{background:repeating-linear-gradient(-45deg,#1b4fd6 0 15.5563px,#2a63f0 15.5563px 31.1127px);background-size:44px 44px}
+.zband::before{background:repeating-linear-gradient(-45deg,#1b4fd6 0 15.5563px,#2a63f0 15.5563px 31.1127px);background-size:44px 44px}
 #zone.go .zband{--lx:44px;animation:zin 2.6s cubic-bezier(.2,.9,.3,1) both,loop .8s linear infinite}
 #meterFill{background:repeating-linear-gradient(-45deg,#fff 0 7.7782px,#d6ecff 7.7782px 15.5563px);background-size:22px 22px;--lx:22px;--ly:22px;animation:loop 1s linear infinite}
 #meter.hot #meterFill{background:repeating-linear-gradient(-45deg,#fff 0 7.7782px,#ff8a9a 7.7782px 15.5563px);background-size:22px 22px}
-.card-head::after{--lx:16px;animation:loop .45s linear infinite}
 #zone.go .zdots{--lx:24px;animation:zfade 2.6s both,loop .5s linear infinite}
-#mirror::after{--lx:14px;animation:loop .4s linear infinite}
-body.reduced #title::before,body.reduced .btn.primary,body.reduced .end-head,body.reduced .card-head::after,body.reduced #meterFill,body.reduced #mirror::after{animation:none}
+body.reduced #title .tband i,body.reduced .btn.primary,body.reduced .end-head,body.reduced .march i,body.reduced #meterFill{animation:none}
 
 /* ================= themes =================
    The default look is "arcade" (yellow, red, navy). body.theme-glacier swaps the
@@ -506,10 +511,11 @@ body.theme-glacier .btn.primary,body.theme-glacier .end-btns .btn.primary{backgr
 body.theme-glacier .btn.cta{background:#7fe3ff}
 body.theme-glacier .end-head{background:repeating-linear-gradient(-45deg,#2a82d6 0 14.1421px,#1f6fc2 14.1421px 28.2843px);background-size:40px 40px}
 body.theme-glacier #banner::before{background:repeating-linear-gradient(-45deg,rgba(31,111,194,.88) 0 14.1421px,rgba(42,130,214,.88) 14.1421px 28.2843px);background-size:40px 40px}
-body.theme-glacier .zband{background:repeating-linear-gradient(-45deg,#1f6fc2 0 15.5563px,#2a82d6 15.5563px 31.1127px);background-size:44px 44px}
+body.theme-glacier .zband::before{background:repeating-linear-gradient(-45deg,#1f6fc2 0 15.5563px,#2a82d6 15.5563px 31.1127px);background-size:44px 44px}
 body.theme-glacier .zband2{background:#eaf8ff}
 body.theme-glacier #combo,body.theme-glacier #jumpBtn{background:linear-gradient(#ffffff,#7fe3ff)}
-body.theme-glacier #title::before{background:radial-gradient(circle,rgba(255,255,255,.16) 0 5px,transparent 6px) 0 0/28px 28px,linear-gradient(180deg,rgba(31,111,194,0) 0,rgba(31,111,194,.74) 26%,rgba(14,42,71,.95) 100%)}
+body.theme-glacier #title .tband{background:linear-gradient(180deg,rgba(31,111,194,0) 0,rgba(31,111,194,.74) 26%,rgba(14,42,71,.95) 100%)}
+body.theme-glacier #title .tband i{background:radial-gradient(circle,rgba(255,255,255,.16) 0 5px,transparent 6px) 0 0/28px 28px}
 body.theme-glacier #wipe i:nth-child(3n+1){background:#1f6fc2}
 body.theme-glacier #wipe i:nth-child(3n+2){background:#7fe3ff}
 body.theme-glacier #wipe i:nth-child(3n){background:#eaf8ff}
@@ -584,7 +590,7 @@ body.reduced .call{animation:callfade 1.5s both}
 
 @media (orientation:landscape) and (max-height:540px){
   body:not(.portrait-lock) #title .logo{position:static;margin:0 0 2px -6px}
-  body:not(.portrait-lock) .logo svg{width:min(calc(30*var(--vw)),250px)}
+  body:not(.portrait-lock) .lg-art{width:min(calc(30*var(--vw)),250px)}
   body:not(.portrait-lock) #title{gap:calc(6px*var(--s));justify-content:center}
   body:not(.portrait-lock) #title .tag{max-width:calc(38*var(--vw))}
   body:not(.portrait-lock) #toasts{top:calc(env(safe-area-inset-top,0px) + 6px);bottom:auto}
@@ -594,25 +600,42 @@ body.reduced .call{animation:callfade 1.5s both}
 @media (orientation:landscape) and (max-height:540px){body:not(.portrait-lock) .title-top{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}}
 
 /* ---------- scrolling loops without CSS variables (Safari-safe) ---------- */
-@keyframes scroll40{from{background-position:0 0}to{background-position:40px 0}}
-@keyframes scroll44{from{background-position:0 0}to{background-position:44px 0}}
-@keyframes scroll24{from{background-position:0 0}to{background-position:24px 0}}
-@keyframes scroll16{from{background-position:0 0}to{background-position:16px 0}}
-@keyframes scroll14{from{background-position:0 0}to{background-position:14px 0}}
-@keyframes scroll22d{from{background-position:0 0}to{background-position:22px 22px}}
-@keyframes scrolltitle{from{background-position:0 0,0 0}to{background-position:28px 28px,0 0}}
-#title::before{animation:scrolltitle 1.4s linear infinite}
-.btn.primary{animation:scroll40 .9s linear infinite}
-.btn.big{animation:popin .55s .2s both,scroll40 .9s linear infinite,breathe 1.8s 1s ease-in-out infinite}
-.end-btns .btn.primary{animation:popin .45s 1s both,scroll40 .9s linear infinite}
-.end-head{animation:scroll40 .9s linear infinite}
-#banner.count::before,#banner.go::before,#banner.gold::before{animation:scroll40 .7s linear infinite}
-#zone.go .zband{animation:zin 2.6s cubic-bezier(.2,.9,.3,1) both,scroll44 .8s linear infinite}
-#meterFill{animation:scroll22d 1s linear infinite}
-.card-head::after{animation:scroll16 .45s linear infinite}
-#zone.go .zdots{animation:zfade 2.6s both,scroll24 .5s linear infinite}
-#mirror::after{animation:scroll14 .4s linear infinite}
-body.reduced #title::before,body.reduced .btn.primary,body.reduced .btn.big,body.reduced .end-btns .btn.primary,body.reduced .end-head,body.reduced .card-head::after,body.reduced #meterFill,body.reduced #mirror::after{animation:none}
+/* Stripes slide as their own layer (DECISIONS 97): a ::before copies the element's
+   background (so theme colours still apply), sits behind its text one tile larger,
+   and moves one tile by transform instead of repainting the element every frame. */
+.btn.primary,.end-head,#meterFill{overflow:hidden;isolation:isolate}
+.end-head{position:relative}
+.btn.primary::before,.end-head::before,#meterFill::before{content:"";position:absolute;z-index:-1;background:inherit;pointer-events:none;will-change:transform}
+.btn.primary::before,.end-head::before{top:0;bottom:0;left:-40px;right:0;animation:slide40 .9s linear infinite}
+#meterFill::before{top:-22px;left:-22px;right:0;bottom:0;animation:slide22d 1s linear infinite}
+@keyframes slide40{to{transform:translateX(40px)}}
+@keyframes slide22d{to{transform:translate(22px,22px)}}
+.btn.primary{animation:none}
+.btn.big{animation:popin .55s .2s both,breathe 1.8s 1s ease-in-out infinite}
+.end-btns .btn.primary{animation:popin .45s 1s both}
+.end-head{animation:none}
+/* Patterns behind moving or text-heavy layers slide by transform (DECISIONS 97): a moving
+   background made iOS repaint the whole layer, banner text included, every frame. Each moves
+   one tile; the banner strip slides along its own slant, past both screen edges. */
+#banner.count::before,#banner.go::before,#banner.gold::before{will-change:transform;animation:slide40s .7s linear infinite}
+@keyframes slide40s{from{transform:translateY(-50%) skewY(-4deg)}to{transform:translateY(-50%) skewY(-4deg) translateX(40px)}}
+#zone.go .zband{animation:zin 2.6s cubic-bezier(.2,.9,.3,1) both}
+#zone.go .zband::before{will-change:transform;animation:slide44 .8s linear infinite}
+@keyframes slide44{to{transform:translateX(44px)}}
+#meterFill{animation:none}
+#zone.go .zdots{will-change:transform;animation:zfade 2.6s both,zdots24 .5s linear infinite}
+@keyframes zdots24{from{transform:skewY(-5deg)}to{transform:skewY(-5deg) translateX(24px)}}
+/* Marching dot strips (panel titles, the ride's mirror) slide the same way: a clipped strip
+   holds a row one dot wider that moves one dot by transform. */
+.march{position:absolute;height:6px;overflow:hidden;pointer-events:none}
+.march i{position:absolute;top:0;bottom:0;right:0;will-change:transform}
+.card-head .march{left:16px;right:16px;bottom:0}
+.card-head .march i{left:-16px;background:radial-gradient(circle,var(--reward) 0 2.4px,transparent 3px) 0 0/16px 6px repeat-x;animation:slide16 .45s linear infinite}
+#mirror .march{left:8px;right:8px;bottom:-12px}
+#mirror .march i{left:-14px;background:radial-gradient(circle,#fff 0 2.4px,transparent 3px) 0 0/14px 6px repeat-x;animation:slide14 .4s linear infinite}
+@keyframes slide16{to{transform:translateX(16px)}}
+@keyframes slide14{to{transform:translateX(14px)}}
+body.reduced #title .tband i,body.reduced .btn.primary,body.reduced .btn.big,body.reduced .end-btns .btn.primary,body.reduced .end-head,body.reduced .march i,body.reduced #meterFill,body.reduced .btn.primary::before,body.reduced .end-head::before,body.reduced #meterFill::before{animation:none}
 
 /* Portrait lock (web player): the game lives in a centred 9:16 frame; on a phone held sideways a card asks to rotate. */
 body.portrait-lock{background:radial-gradient(ellipse at 50% 30%,#1d3f73 0,#0c1c35 70%)}
@@ -678,6 +701,7 @@ body.reduced .daily-reward,body.reduced .online.saving .ol-line span{animation:n
 .race-hero .tiles b{color:var(--reward);white-space:nowrap}
 .btn.big.race-go{min-width:0;width:100%;min-height:calc(62px*var(--s));padding:0 12px;font-size:calc(23px*var(--s));letter-spacing:1.5px;text-transform:uppercase;white-space:nowrap}
 .btn.big.race-go:disabled{animation:none;opacity:.45}
+.btn.big.race-go:disabled::before{animation:none}
 .race-in{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 14px;border-radius:16px;background:rgba(93,234,154,.14);border:2px solid var(--good);animation:rise .3s both}
 .race-in b{font-size:calc(18px*var(--s));font-weight:900;letter-spacing:1px;color:var(--good)}
 .race-in p{margin:0;font-size:calc(12px*var(--s));line-height:1.35;opacity:.85}
@@ -823,8 +847,9 @@ body.has-race #playBtn{font-size:calc(28px*var(--s))}
 .btn.big.rc-go b{font-size:calc(18px*var(--s));white-space:nowrap}
 .btn.big.rc-go small{font-size:calc(10.5px*var(--s));font-weight:800;letter-spacing:.3px;text-transform:none;white-space:nowrap;opacity:.85;margin-top:2px}
 #tRace .btn.rc-go[data-kind=in]{background:color-mix(in srgb,var(--good) 22%,rgba(12,28,53,.6));border-color:var(--good);color:var(--good);animation:none}
-#tRace .btn.rc-go[data-kind=in]::after{display:none}
+#tRace .btn.rc-go[data-kind=in]::after,#tRace .btn.rc-go[data-kind=in]::before{display:none}
 #tRace .btn.rc-go[data-kind=low]{opacity:.55;animation:none}
+#tRace .btn.rc-go[data-kind=low]::before{animation:none}
 body.has-race #title .tag{display:none}
 body.reduced .pc,body.reduced .rc-live::before,body.reduced .pc-race.soon .rc-clock{animation:none}
 .race-hero.void{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 16%,rgba(12,28,53,.5))}
@@ -832,7 +857,7 @@ body.reduced .pc,body.reduced .rc-live::before,body.reduced .pc-race.soon .rc-cl
 /* Home screen, slimmed (2026-11-23): one stats line, the account as a top-bar
    chip, the Daily Reward as a thin bar on the Missions button, a smaller logo. */
 #title{gap:calc(14px*var(--s))}
-.logo svg{width:min(calc(80*var(--vw)),calc(370px*var(--s)))}
+.lg-art{width:min(calc(80*var(--vw)),calc(370px*var(--s)))}
 .title-top{justify-content:flex-start;align-items:center}
 .title-top .acct{margin-left:auto;max-width:none;padding:5px 10px;font-size:calc(12px*var(--s));line-height:1.2;cursor:pointer}
 .title-top .acct.in{padding:5px 9px}
@@ -860,7 +885,7 @@ body.reduced #title .bests{animation:none}
 .pc-mid small{font-size:calc(10.5px*var(--s));font-weight:800;opacity:.85;white-space:nowrap;margin-top:2px}
 body.has-race #title .bests{display:none}
 /* The two panel buttons hold still (no breathing; the stripes still scroll) and are a little smaller. */
-body.has-race #tPlay .btn.big{animation:popin .55s .2s both,scroll40 .9s linear infinite;min-height:calc(52px*var(--s))}
+body.has-race #tPlay .btn.big{animation:popin .55s .2s both;min-height:calc(52px*var(--s))}
 body.has-race #playBtn{font-size:calc(24px*var(--s))}
 body.has-race .btn.big.rc-go b{font-size:calc(16px*var(--s))}
 body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
@@ -1069,3 +1094,51 @@ body.reduced #app :is(.card,.card-body>*,.end-head h2,.end-btns .btn,.nav,.tag,.
 #versionGate button{width:100%;min-height:46px;margin-top:22px;padding:10px 14px;border:1px solid #85ecff;border-radius:12px;background:#3fd0f5;color:#0c1c35;font-size:16px;font-weight:800;line-height:1.2}
 #versionGate #versionReturn{margin-top:10px;border-color:#426179;background:#1b3854;color:#f4faff}
 #versionGate button:focus-visible{outline:3px solid #ffd23f;outline-offset:3px}
+
+/* Store promo on the title (apps only): two tiles just under the logo on the right and a
+   ribbon on the Shop button. They move only by transform, so iOS never repaints them. */
+#title .t-promo{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 7% + min(calc(90*var(--vw)),calc(430px*var(--s)))*.53 + 6px);display:flex;flex-direction:column;align-items:center;gap:calc(5px*var(--s));z-index:2;animation:rise .5s .3s both}
+.tp-card{display:flex;flex-direction:column;align-items:center;gap:0;padding:0;background:none;border:0;color:#fff;line-height:1.1;will-change:transform;animation:tpbob 2.8s ease-in-out infinite}
+.tp-card i{font-style:normal;font-size:calc(28px*var(--s));line-height:1;filter:drop-shadow(0 3px 0 rgba(20,24,42,.55))}
+#tpNoAdsIco .no-ads-ico{display:block;width:calc(30px*var(--s));height:calc(30px*var(--s));filter:drop-shadow(0 3px 0 rgba(20,24,42,.55))}
+.row.no-ads .ico .no-ads-ico{display:block;width:70%;height:70%}
+.tp-card b{margin-top:calc(2px*var(--s));padding:1px calc(7px*var(--s));border-radius:999px;border:1.5px solid #fff;font-size:calc(10px*var(--s));font-weight:900;font-style:italic;letter-spacing:.3px;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5)}
+.tp-card small{margin-top:2px;font-size:calc(10px*var(--s));font-weight:900;white-space:nowrap;-webkit-text-stroke:calc(3px*var(--s)) var(--ink);paint-order:stroke fill}
+.tp-noads b{background:#ff3355}
+.tp-shards b{background:#7c5cff}
+.tp-shards{animation-delay:-1.4s}
+@keyframes tpbob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(calc(-4px*var(--s))) rotate(2deg)}}
+.nav-promo{position:absolute;top:-9px;right:-8px;padding:2px 5px;border-radius:6px;background:#ff3355;border:1.5px solid #fff;color:#fff;font-size:calc(8.5px*var(--s));font-weight:900;font-style:italic;line-height:1.2;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5);transform:rotate(12deg);will-change:transform;animation:npwiggle 2.6s ease-in-out infinite}
+.nav-promo.shards{background:#7c5cff}
+@keyframes npwiggle{0%,78%,100%{transform:rotate(12deg) scale(1)}86%{transform:rotate(4deg) scale(1.14)}93%{transform:rotate(16deg) scale(1.04)}}
+body.reduced .tp-card,body.reduced .nav-promo{animation:none}
+@media (orientation:landscape){body:not(.portrait-lock) #title .t-promo{position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px)}}
+
+/* Shop pass (owner, 2026-12-03): more room inside the panel, a smaller close button, and a
+   ribbon on the Shards tab. Later rules here override the compact shop rules above. */
+#panel.shop .card{max-height:61%}
+#panel.shop .card-head{padding:14px 14px 6px 20px;gap:12px}
+#panel.shop #panelClose{width:calc(32px*var(--s));height:calc(32px*var(--s));font-size:calc(14px*var(--s));border-width:2px;box-shadow:0 3px 0 rgba(20,24,42,.5)}
+#panel.shop .card-body{padding:12px 18px 18px;gap:12px}
+#panel.shop .tabs{gap:6px}
+#panel.shop .tabs button{position:relative;padding:9px 6px;overflow-wrap:normal}
+#panel.shop .grid{gap:10px}
+#panel.shop .grid.packs{gap:8px}
+#panel.shop .item{padding:8px 5px 7px;gap:4px}
+#panel.shop .swatch{height:50px}
+#panel.shop .row.no-ads{margin-top:2px;padding:14px}
+#panel.shop .note{margin:2px 4px 0}
+#panel.shop .try-bar{padding:8px 8px 8px 14px}
+.tab-promo{top:-10px;right:-6px;font-size:calc(8px*var(--s))}
+@media (max-height:540px){#panel.shop .card{max-height:80%}#panel.shop .card-body{gap:8px;padding:8px 16px 12px}#panel.shop .swatch{height:38px}}
+
+/* Account: Zero Chill sign-in above the email form, split by an "or" line. */
+/* Zero Chill sign-in wears zerochill.com's own style (its primary button: orange, dark
+   Orbitron capitals, 6px corners, orange glow) with the fox badge, not the game's look. */
+.zc-sso{display:flex;align-items:center;gap:12px;width:100%;padding:5px 14px 5px 5px;border-radius:6px;background:#f06000;color:#060403;font-family:'Orbitron','Space Grotesk',system-ui,sans-serif;font-weight:700;font-style:normal;font-size:calc(13px*var(--s));line-height:1.2;letter-spacing:.7px;text-transform:uppercase;text-shadow:none;-webkit-text-stroke:0;box-shadow:0 0 30px rgba(240,96,0,.55)}
+.zc-sso img{flex:none;width:calc(30px*var(--s));height:calc(30px*var(--s));border-radius:4px}
+.zc-sso span{flex:1;text-align:center}
+.zc-sso:active{background:#d95700}
+.acct-or{display:flex;align-items:center;gap:10px;margin:2px 0;font-size:calc(12px*var(--s));opacity:.7}
+.acct-or::before,.acct-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.25)}
+#acctSsoErr:empty{display:none}

@@ -60,7 +60,30 @@ The [per-game admin settings](interstitial-remote-config.md) control interstitia
 
 ## iOS (slice 4)
 
-Written on 2026-11-26 without a Mac, so **not compiled or run yet**. The owner chose to write it now and test it later.
+Written on 2026-11-26 without a Mac; **first compiled and run on the Mac on 2026-12-02** (Xcode 27.2, iPhone 18 Pro Simulator, iOS 27, branch `feature/ios-build`).
+
+**Mac results (2026-12-02):**
+- **Two fixes were needed:**
+  - `App.xcodeproj` couldn't be opened: `PrivacyInfo.xcprivacy` reused the object IDs of the LevelPlay and Unity Ads package references. It has its own IDs now, and `Package.resolved` pins the packages (LevelPlay 9.8.0, Unity Ads adapter 5.14.0, Unity Ads 4.22.0, Capacitor 8.6.2).
+  - **The Ads plugin was never registered:** `SceneDelegate` created a plain `CAPBridgeViewController`, overriding the storyboard, so `MainViewController.capacitorDidLoad()` never ran and the game saw no `Capacitor.Plugins.Ads`. It creates `MainViewController` now.
+- **The type names the notes worried about all compile** against the real SDK, with no warnings in our files.
+- **The flow works:** status `notDetermined` → the game's explainer → Apple's prompt (answered "Ask App Not to Track" → `denied`) → `start` → LevelPlay `ready: true` → banner, interstitial and rewarded requested.
+- **Not seen yet: a real ad.** All three units answered "Mediation No fill" in the Simulator, as Android did at first (fill, not code).
+- **On a real iPhone (2026-12-02, iPhone 14 Pro Max, debug build signed by the Rearden Metals team, on 5G with no Wi-Fi), still no ad:**
+  - Every unit answered 509 "Mediation No fill", although Unity Ads initialized with game ID `800453938` and produced bidding tokens.
+  - **Registered as a test device in both places** (advertising ID `B6DA0377-…D145`):
+    - Unity: Monetization › Settings › Test device.
+    - LevelPlay: Setup › Test devices for the iOS app. A device added there covers every iOS app in the account; the Android app already listed the owner's phones.
+    - Then set to UnityAds Bidding with "Test ads" on; "Reset" there undoes it.
+  - **Ruled out:**
+    - The LevelPlay setup: Unity Ads bids on all three iOS formats with game ID `800453938` and placements `BP_*_iOS`, and those placements exist and are active in Unity.
+    - The missing Store ID: Last Run Legends iOS has none and still serves.
+  - **LevelPlay's Test Suite** shows Unity Ads SDK 4.22.0, adapter 5.14.0 and SKAdNetwork found, but a Test-mode load still returns 509.
+  - **Asking the Unity Ads SDK directly in test mode, without LevelPlay**, returned "NO FILL" for Avalanche Run's iOS game, and also for Last Run Legends' iOS game (`800435813`), which does serve ads. So the cause is this phone or its network, not our code or the Unity/LevelPlay setup.
+  - **Next:** retry on Wi-Fi with any VPN, DNS or ad-blocking profile off, or on another iPhone.
+- **Later the same day, ads filled on the same iPhone** (during the purchase tests, network not noted; LevelPlay test device and "UnityAds Bidding" test ads on, tracking `authorized`): Unity loaded the banner, the interstitial and the rewarded ad, and the banner showed (50 pt).   - **Rewarded:** a "Watch a video" double played to the end (`shown: true, rewarded: true`). LevelPlay's server callback paid the ticket on the live site (+10 ❄, `avalanche_ad_rewards` status `credited`, with LevelPlay's event id), about 17 s after the video closed. That's past the game's ~10 s check, so the game likely said "on the way"; the balance catches up on the next profile load.
+  - **Interstitial and banner** on an account without Remove Ads (the QA account): the owner saw an interstitial after the third run, and a screenshot shows the Unity banner under the results card, with the reward button above it. On the owner's own account (owns Remove Ads) no banner showed after a cold start.
+  - Android's 15 Unity impressions earned $0.01, so they were real ads; an unreleased iOS app may get no real bids until it is on TestFlight or the App Store.
 
 - **Native plugin:** `mobile/ios/App/App/AdsPlugin.swift`, the same five methods as Android (`start`, `isReady`, `showInterstitial`, `showRewarded`, `setBanner`) and the same events (`loaded`, `banner`), so `src/systems/ads.js` runs unchanged. The method is `start`, not `init`, on both platforms: Objective-C treats any `init…` method as a constructor.
 - **Registration:** `MainViewController.swift` subclasses Capacitor's bridge view controller and registers the plugin in `capacitorDidLoad()`. `Main.storyboard` now uses it.

@@ -9,6 +9,9 @@ import { missionById, nextStreakReward, owns, leaderboard } from '../systems/met
 import { APP } from '../systems/live.js';
 import { privacy } from '../systems/privacy.js';
 
+// The No ads sign (a crossed-out AD), shared by the title promo and Shop › Shards.
+const NO_ADS_ICON = '<svg class="no-ads-ico" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#fff" stroke="#14182a" stroke-width="2"/><text x="16" y="20" text-anchor="middle" font-size="11.5" font-weight="900" fill="#14182a">AD</text><circle cx="16" cy="16" r="11.2" fill="none" stroke="#ff3355" stroke-width="3"/><path d="M8.2 23.8L23.8 8.2" stroke="#ff3355" stroke-width="3" stroke-linecap="round"/></svg>';
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -81,10 +84,10 @@ export class UI {
     // for one frame once the intro has played, so it is drawn again.
     const logo = document.querySelector('.logo');
     if (logo) logo.addEventListener('animationend', () => {
-      const svg = logo.querySelector('svg');
-      svg.style.display = 'none';
-      void svg.getBoundingClientRect();
-      requestAnimationFrame(() => { svg.style.display = ''; });
+      const art = logo.querySelector('.lg-art');
+      art.style.display = 'none';
+      void art.getBoundingClientRect();
+      requestAnimationFrame(() => { art.style.display = ''; });
     }, { once: true });
     this.panelName = '';
     this.shopTab = 'rider';
@@ -156,6 +159,7 @@ export class UI {
       if (e.target === this.el.panel && this.panelName !== 'shop') this.closePanel();
     });
     document.querySelectorAll('[data-panel]').forEach((b) => press(b, () => this.openPanel(b.getAttribute('data-panel'))));
+    for (const id of ['tpNoAds', 'tpShards']) press($(id), () => this.openShards());
     const jb = this.el.jumpBtn;
     jb.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -243,7 +247,38 @@ export class UI {
     $('tStreakLabel').textContent = t('title.streak', { n: Math.max(1, p.streak) });
     $('tFlakes').textContent = p.flakes;
     this.el.navDot.classList.toggle('on', p.missions.active.some((m) => m.done));
+    this.storePromo();
     this.tickDaily();
+  }
+
+  // Title store promo (apps only, where the stores sell): No ads until it's owned, and Shards
+  // while packs are on sale. The Shop button's ribbon names whichever is still for sale.
+  storePromo() {
+    const store = this.hooks.purchases();
+    const S = CONFIG.store;
+    const on = !!(store && store.available);
+    const owns = on && !!this.profile().noAds;
+    const packs = on && S.packsOn && S.packs.length > 0;
+    $('tPromo').classList.toggle('hidden', !on || (owns && !packs));
+    $('navPromo').classList.toggle('hidden', !on || (owns && !packs));
+    if (!on) return;
+    $('tpNoAds').classList.toggle('hidden', owns);
+    if (!$('tpNoAdsIco').firstChild) $('tpNoAdsIco').innerHTML = NO_ADS_ICON;
+    $('tpShards').classList.toggle('hidden', !packs);
+    $('tpNoAdsPrice').textContent = store.price(S.noAds.id);
+    if (packs) $('tpShardsPrice').textContent = t('promo.from', { p: store.price(S.packs.reduce((a, b) => (+a.usd <= +b.usd ? a : b)).id) });
+    $('navPromo').textContent = t(owns ? 'promo.shards' : 'promo.noAds');
+    $('navPromo').classList.toggle('shards', owns);
+    // Store prices (in the player's currency) arrive once; then the tiles show them.
+    if (!this.promoPricing) {
+      this.promoPricing = true;
+      store.loadPrices().then(() => this.storePromo());
+    }
+  }
+
+  openShards() {
+    this.shopTab = 'shards';
+    this.openPanel('shop');
   }
 
   host() {
@@ -1112,8 +1147,10 @@ export class UI {
   // goes straight to the backend's auth endpoint; nothing here keeps it.
   // The Shop's tab row; the Shards tab (real-money packs and No ads) only in the apps.
   shopTabs(type) {
-    const tab = (id, key) => `<button data-tab="${id}" class="${type === id ? 'on' : ''}">${esc(t(key))}</button>`;
-    return `<div class="tabs">${tab('rider', 'shop.riders')}${tab('board', 'shop.boards')}${tab('trail', 'shop.trails')}${this.hooks.purchases().available ? tab('shards', 'shop.shards') : ''}</div>`;
+    const tab = (id, key, extra = '') => `<button data-tab="${id}" class="${type === id ? 'on' : ''}">${esc(t(key))}${extra}</button>`;
+    // The Shards tab carries a ribbon like the title's Shop button (DECISIONS 98): No ads until it's owned, then Hot.
+    const ribbon = `<b class="nav-promo tab-promo${this.profile().noAds ? ' shards' : ''}" aria-hidden="true">${esc(t(this.profile().noAds ? 'promo.hot' : 'promo.noAds'))}</b>`;
+    return `<div class="tabs">${tab('rider', 'shop.riders')}${tab('board', 'shop.boards')}${tab('trail', 'shop.trails')}${this.hooks.purchases().available ? tab('shards', 'shop.shards', ribbon) : ''}</div>`;
   }
 
   bindShopTabs(body) {
@@ -1143,7 +1180,7 @@ export class UI {
           S.packs.map((it) => `<button type="button" class="item gem" data-store="${it.id}"><span class="swatch"><span class="pack-ico">💎</span></span><strong>${it.shards.toLocaleString()}</strong><small>${esc(store.price(it.id))}</small></button>`).join('') +
           `</div>`
         : '') +
-      `<div class="row no-ads"><div class="ico">🚫</div><div class="grow"><h3>${esc(t('store.noAds'))}</h3><p>${esc(t('store.noAdsText'))}</p></div><div class="no-ads-btns"><button class="btn restore" id="storeRestore">${esc(t('store.restore'))}</button>${noAds}</div></div>` +
+      `<div class="row no-ads"><div class="ico">${NO_ADS_ICON}</div><div class="grow"><h3>${esc(t('store.noAds'))}</h3><p>${esc(t('store.noAdsText'))}</p></div><div class="no-ads-btns"><button class="btn restore" id="storeRestore">${esc(t('store.restore'))}</button>${noAds}</div></div>` +
       `<p class="note">${esc(t('store.note'))}</p>`;
     this.bindShopTabs(body);
     body.querySelectorAll('[data-store]').forEach((b) => press(b, () => this.hooks.storeBuy(b.getAttribute('data-store'))));
@@ -1168,15 +1205,33 @@ export class UI {
       press($('acctOut'), () => this.hooks.signOut().then(() => this.renderPanel()));
       return;
     }
+    // Zero Chill sign-in first (zerochill.com in the phone's browser), the email form under it (owner, 2026-12-03).
+    // The button wears zerochill.com's style, not the game's, as in every Zero Chill game.
+    const sso = live.sso ? `<button class="zc-sso" id="acctSso"><img src="assets/brand/zero-chill-logo.webp" alt=""><span>${esc(t('acct.sso'))}</span></button><p id="acctSsoErr" role="alert" class="note err"></p><p class="acct-or"><span>${esc(t('acct.or'))}</span></p>` : '';
     body.innerHTML =
       warn +
+      sso +
       `<form id="acctForm" class="acct-form" autocomplete="on">` +
       `<label>${esc(t('acct.email'))}<input id="acctEmail" type="email" autocomplete="username" required></label>` +
       `<label>${esc(t('acct.password'))}<input id="acctPass" type="password" autocomplete="current-password" required></label>` +
       `<p id="acctErr" role="alert" class="note err"></p>` +
-      `<button class="btn primary" type="submit" id="acctGo">${esc(t('acct.signIn'))}</button></form>` +
+      `<button class="btn${live.sso ? '' : ' primary'}" type="submit" id="acctGo">${esc(t('acct.signIn'))}</button></form>` +
       join;
     if ($('acctJoin')) $('acctJoin').addEventListener('pointerdown', (e) => e.stopPropagation());
+    if ($('acctSso'))
+      press($('acctSso'), () => {
+        $('acctSsoErr').textContent = '';
+        this.hooks
+          .signInSso()
+          .then(() => {
+            this.hooks.tap('select');
+            this.closePanel(true);
+          })
+          .catch((err) => {
+            if (err.code === 'cancelled' || !$('acctSsoErr')) return;
+            $('acctSsoErr').textContent = err.code === 'denied' ? t('acct.ssoDenied') : t('acct.failed', { r: err.message });
+          });
+      });
     const form = $('acctForm');
     form.querySelectorAll('input').forEach((i) => i.addEventListener('pointerdown', (e) => e.stopPropagation()));
     form.addEventListener('submit', (e) => {
@@ -1447,15 +1502,63 @@ export class UI {
       const current = type === 'rider' ? p.rider : type === 'board' ? p.board : p.trail || 'none';
       // Shards items need the server profile, which carries the wallet balance.
       const shards = typeof p.shards === 'number' ? p.shards : null;
-      const galaxyDefs = `<defs><radialGradient id="galx" cx="35%" cy="40%" r="75%"><stop offset="0" stop-color="#B57CFF"/><stop offset="0.45" stop-color="#4B2AA8"/><stop offset="1" stop-color="#120C2E"/></radialGradient></defs>`;
       const goldDefs = `<defs><linearGradient id="gldx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset="0.45" stop-color="#E8B530"/><stop offset="1" stop-color="#8A5A0C"/></linearGradient></defs>`;
-      const galaxyStars = `<g fill="#fff"><circle cx="22" cy="42" r="0.9"/><circle cx="35" cy="48" r="1.2"/><circle cx="40" cy="39" r="0.8"/><circle cx="27" cy="51" r="0.7"/></g>`;
+      const galaxyStars = `<g fill="#c9daff"><path d="m22 44 .8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8zm16-2 .6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/><circle cx="35" cy="51" r=".9"/><circle cx="26" cy="53" r=".7"/></g>`;
       const streakDay = (id) => (CONFIG.meta.streakRewards.find((r) => r[type] === id) || {}).day;
+      const orbit = (fx, cx, cy, rx, ry) => {
+        if (!fx) return '';
+        const halo = fx === 'gold' ? '#ffad28' : '#d17aff';
+        return `<g transform="translate(${cx} ${cy}) rotate(-12)" fill="none">
+          <ellipse rx="${rx}" ry="${ry}" stroke="${halo}" stroke-width="4" opacity=".40"/>
+          <ellipse rx="${rx}" ry="${ry}" stroke="${halo}" stroke-width="1.6"/>
+          <ellipse rx="${rx}" ry="${ry}" pathLength="100" stroke="#fffae9" stroke-width="1.3" stroke-linecap="round" stroke-dasharray="19 81"/>
+        </g>`;
+      };
+      const riderCard = (it) => {
+        const gold = it.fx === 'gold';
+        const galaxy = it.fx === 'galaxy';
+        const jacket = galaxy ? '#202e54' : gold ? '#b37a25' : it.hoodie;
+        const gear = gold ? 'url(#gldx)' : '#232732';
+        const trim = it.id === RIDERS[0].id ? '#ff761b' : it.trim;
+        return `<svg viewBox="0 0 60 60" style="position:absolute;left:50%;top:2px;width:56px;height:56px;transform:translateX(-50%)">
+          ${gold ? goldDefs : ''}
+          <g transform="translate(6 0) scale(0.8)">
+            <path d="M9 58 11 47Q18 39 30 39T49 47L51 58Z" fill="${jacket}"/>
+            <path d="M16 47Q30 55 44 47M30 47V58" fill="none" stroke="${trim}" stroke-width="2"/>
+            ${galaxy ? galaxyStars : ''}
+            <path d="M12 5 24 17 16 27ZM48 5 36 17 44 27Z" fill="${it.fur}"/>
+            <path d="M15 11 21 18 16 22ZM45 11 39 18 44 22Z" fill="${it.cream}"/>
+            <ellipse cx="30" cy="26" rx="16" ry="14" fill="${it.fur}"/>
+            ${galaxy ? '<path d="m28 13 .6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z" fill="#e8e1ff"/>' : ''}
+            <path d="M14 28Q30 38 46 28Q42 40 30 41Q18 40 14 28Z" fill="${it.cream}"/>
+            <path d="M13 25C12 6 48 6 47 25" fill="none" stroke="${gold ? '#342c27' : gear}" stroke-width="5"/>
+            <rect x="9" y="20" width="9" height="14" rx="4" fill="${gear}"/>
+            <rect x="42" y="20" width="9" height="14" rx="4" fill="${gear}"/>
+            <path d="M10 24v6m40-6v6" stroke="${it.gear}" stroke-width="2"/>
+            <rect x="15" y="19" width="30" height="12" rx="5" fill="${gold ? '#302c32' : gear}" stroke="${trim}" stroke-width="1.5"/>
+            <path d="m20 24 5-2 12 1 3 3-15 1Z" fill="${gold ? '#dea95d' : '#78c6fa'}"/>
+            <circle cx="30" cy="35" r="2.2" fill="#15161a"/>
+            ${orbit(it.fx, 30, 48, 24, 4.5)}
+          </g>
+        </svg>`;
+      };
+      const boardCard = (it) => {
+        const classic = it.id === BOARDS[0].id;
+        const edge = classic ? '#1cd9ff' : it.edge;
+        const print = classic ? '#73f8ff' : it.stripe;
+        const finish = it.fx === 'galaxy' ? 'gx' : it.fx === 'gold' ? 'gd' : '';
+        return `<i class="${finish}" style="inset:33% 8% auto;height:34%;border-radius:10px;background:${it.deck};box-shadow:0 2px 0 ${edge}"></i>
+          <svg viewBox="0 0 82 42" width="100%" height="100%" preserveAspectRatio="none" style="position:relative" aria-hidden="true">
+            <path d="m12 21 3-3 3 3-3-1zm7 0 3-3 3 3-3-1zm-4 1q4 5 7 0z" fill="${print}"/>
+            <path d="M32 17v8m16-8v8" stroke="#202737" stroke-width="4.5"/>
+            ${orbit(it.fx, 41, 21, 38, 9)}
+          </svg>`;
+      };
       const sw = (it) =>
         type === 'rider'
-          ? `<svg viewBox="0 0 60 60" style="position:absolute;left:50%;top:2px;width:56px;height:56px;transform:translateX(-50%)">${it.fx === 'galaxy' ? galaxyDefs : it.fx === 'gold' ? goldDefs : ''}<path d="M14 46 Q30 60 46 46 L44 34 H16 Z" fill="${it.fx === 'galaxy' ? 'url(#galx)' : it.fx === 'gold' ? 'url(#gldx)' : it.hoodie}"/>${it.fx === 'galaxy' ? galaxyStars : ''}<path d="M15 46 Q30 58 45 46" stroke="${it.trim}" stroke-width="2.5" fill="none"/><path d="M12 6 L22 18 L16 26 Z M48 6 L38 18 L44 26 Z" fill="${it.fur}"/><path d="M14 10 L20 18 L17 22 Z M46 10 L40 18 L43 22 Z" fill="${it.cream}"/><ellipse cx="30" cy="24" rx="16" ry="13" fill="${it.fx === 'gold' ? 'url(#gldx)' : it.fur}"/><path d="M14 26 Q20 38 30 38 Q40 38 46 26 Q38 32 30 31 Q22 32 14 26 Z" fill="${it.cream}"/><rect x="18" y="20" width="24" height="6" rx="3" fill="#0E0F13"/><circle cx="30" cy="31" r="2.2" fill="#0E0F13"/><path d="M13 24 Q12 8 30 8 Q48 8 47 24" stroke="#0E0F13" stroke-width="2" fill="none"/><circle cx="13" cy="25" r="4" fill="#0E0F13" stroke="${it.gear}" stroke-width="1.5"/><circle cx="47" cy="25" r="4" fill="#0E0F13" stroke="${it.gear}" stroke-width="1.5"/></svg>`
+          ? riderCard(it)
           : type === 'board'
-            ? `<i class="${it.fx === 'galaxy' ? 'gx' : it.fx === 'gold' ? 'gd' : ''}" style="left:8%;top:20px;width:84%;height:18px;border-radius:9px;background:${it.deck};box-shadow:0 3px 0 ${it.edge}"></i><i style="left:36%;top:20px;width:28%;height:18px;background:${it.stripe}"></i>`
+            ? boardCard(it)
             : it.id === 'none'
               ? `<i class="trail-sw none"></i>`
               : `<i class="trail-sw ${it.pulse ? 'pulse' : ''}" style="--a:${it.colors[0]};--b:${it.colors[1]};--c:${it.colors[2] || it.colors[1]};${it.rainbow ? 'background:linear-gradient(90deg,#ff4d6d,#ffd23f,#3ddc97,#35d6ff,#9b6bff,#ff4d6d);background-size:200% 100%' : ''}"></i>`;
