@@ -495,7 +495,8 @@ export class Rider {
     const sp = greeting ? 0 : s.speed01 || 0;
     const rate = greeting ? (name === 'cheer' ? 9 : 4) : 2.9 - 1.2 * sp;
     this.tailPhase = (this.tailPhase + dt * rate) % (2 * Math.PI);
-    const wag = greeting ? 0.35 : s.wipe ? 0 : (0.095 - 0.069 * sp) * (s.air ? 1.3 : 1);
+    // At chase-camera distance the tip needs a broad arc even at full speed.
+    const wag = greeting ? 0.35 : s.wipe ? 0 : s.air ? 0.23 : 0.20;
     const carve = s.wipe ? 0 : this.lean;
     for (let i = 0; i < this.tailPose.length; i++) {
       const ph = this.tailPhase - i * 0.9;
