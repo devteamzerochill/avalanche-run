@@ -1056,3 +1056,16 @@ body.reduced #app :is(.card,.card-body>*,.end-head h2,.end-btns .btn,.nav,.tag,.
 #panel.shop .card-body:has(.try-bar){scroll-padding-top:calc(52px*var(--s))}
 #panel.shop:not(.touring) .try-bar{position:sticky;top:0;z-index:1;border-radius:10px;background:var(--ink);padding-left:8px}
 #panel.shop .try-bar .btn{max-width:65%;white-space:normal;line-height:1.2}
+
+/* Launch version check, shown before the game and its input handlers start. */
+#versionGate{width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;border:2px solid #426179;border-radius:22px;background:#10243d;color:#f4faff;box-shadow:0 7px 0 #071525}
+#versionGate::backdrop{background:radial-gradient(ellipse at top,#244968,#091629 70%)}
+#versionArt{display:block;width:100%;height:clamp(90px,22svh,150px);object-fit:cover;border-bottom:4px solid #3fd0f5}
+.version-copy{padding:clamp(20px,5vw,32px)}
+#versionBrand{color:#3fd0f5;font-size:13px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+#versionTitle{margin:10px 0 12px;font-size:clamp(32px,8vw,43px);font-style:italic;line-height:1.06;text-wrap:balance}
+#versionTitle:focus{outline:0}
+#versionMessage{margin:0;color:#b6ccdd;font-size:16px;line-height:1.5}
+#versionGate button{width:100%;min-height:46px;margin-top:22px;padding:10px 14px;border:1px solid #85ecff;border-radius:12px;background:#3fd0f5;color:#0c1c35;font-size:16px;font-weight:800;line-height:1.2}
+#versionGate #versionReturn{margin-top:10px;border-color:#426179;background:#1b3854;color:#f4faff}
+#versionGate button:focus-visible{outline:3px solid #ffd23f;outline-offset:3px}

@@ -177,6 +177,16 @@
   <div id="busy" role="status" tabindex="-1" class="hidden" data-ui><div class="busy-card"><i class="spin"></i><span id="busyText"></span></div></div>
   <div id="loader" role="status"><div class="spin"></div><span data-i18n="ui.loading">LOADING…</span></div>
 </div>
+<dialog id="versionGate" closedby="none" aria-labelledby="versionTitle" aria-describedby="versionMessage">
+  <img id="versionArt" alt="">
+  <div class="version-copy">
+    <div id="versionBrand"></div>
+    <h1 id="versionTitle" tabindex="-1"></h1>
+    <p id="versionMessage"></p>
+    <button id="versionAction" type="button"></button>
+    <button id="versionReturn" type="button"></button>
+  </div>
+</dialog>
 <!--BUILD:SCRIPT-->
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module" src="src/main.js"></script>

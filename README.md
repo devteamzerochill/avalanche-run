@@ -12,6 +12,9 @@ node tools/serve.mjs 8123
 
 Open `http://localhost:8123/`. Useful query flags: `?bot=1` (bot plays), `?seed=123`, `?test` (fixed seed, muted, no saves), `?ad` (playable-ad behaviour).
 
+To playtest the launch version check, use `?test&portrait&mockVersion=update` (mandatory update) or `?test&portrait&mockVersion=retry` (the next check succeeds). Use `offline` for repeated failures and `retry-update` for a recovered check that requires an update. Add `&mockPlatform=ios` for the App Store preview. The simulated installation lasts until reload. With no mock scenario, the game launches normally.
+
+
 Tests and build need Node 18+ and nothing else:
 
 ```bash

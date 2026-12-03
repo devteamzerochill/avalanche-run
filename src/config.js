@@ -3,6 +3,8 @@
 // window.__PARAMS for the playable-ad build (see applyParams below).
 
 export const CONFIG = {
+  // Website team supplies the /api/v1 base URL when the shared config service is live.
+  remoteConfig: { baseUrl: null, gameId: 'avalanche-run', iosStoreId: null },
   // zerochill.com backend (Lovable Cloud). Public values only: the URL and the
   // anon key already ship to every visitor of the site. Used only with ?live.
   // `profile` marks a backend that has the slice 1 profile APIs
@@ -207,6 +209,7 @@ export const CONFIG = {
   ads: {
     android: { appKey: '29e30bffd', banner: '1ejg36zjdcvyvay0', interstitial: 'rb8t4uhzod9wxlcy', rewarded: 'focit7rafbp2tmn3' },
     ios: { appKey: '29e30f985', banner: 'oentsdc1l9utv4mr', interstitial: '90hn0hta1ck4y2v6', rewarded: 'ms1vuba2ujkn56zo' },
+    interstitialsEnabled: true,
     everyRuns: 3, // an interstitial at most every 3rd run
     gapSeconds: 120, // and never twice within this
     freeRunsPerDay: 2, // never in the first runs of the day

@@ -25,6 +25,7 @@ import { Racers } from './render/racers.js';
 import { Avalanche } from './render/avalanche.js';
 import { Particles, Snowfall, Trail, SpeedTrail, makeBlobShadow } from './render/particles.js';
 import { ChaseCamera } from './render/camera.js';
+import { checkLaunchVersion } from './ui/version-gate.js';
 import { UI, chatText } from './ui/ui.js';
 import { FRAME, applyFrame } from './ui/frame.js';
 import { Perf } from './systems/perf.js';
@@ -40,9 +41,8 @@ const TEST_SEED = 20261115; // the prototype's fixed test seed
 const PORTRAIT = !!window.__PORTRAIT || query.has('portrait');
 
 class Game {
-  constructor() {
-    applyParams(window.__PARAMS);
-    this.store = new Store(TEST ? null : undefined);
+  constructor(store) {
+    this.store = store;
     this.profile = this.store.profile;
     rollDay(this.profile, utcDay());
     initLocalServices(this.store);
@@ -1303,7 +1303,7 @@ class Game {
     const data = this.recorder.encode();
     this.result = finishRun(this.profile, summary, { data });
     this.summary = summary;
-    this.ads.runEnded(this.profile.day);
+    this.ads.runEnded(utcDay());
     this.endAd = null;
     this.store.save();
     services.leaderboard.submit(this.profile.day, { score: summary.score, seed: summary.seed });
@@ -2218,8 +2218,8 @@ class Game {
   }
 }
 
-function boot() {
-  const game = new Game();
+function startGame(store) {
+  const game = new Game(store);
   // Hook for automated tests and ad-network QA.
   window.__appBack = () => game.back();
   window.__GAME = {
@@ -2251,6 +2251,13 @@ function boot() {
     setting: (k, v) => game.setSetting(k, v),
     panel: (name) => (name ? game.ui.openPanel(name) : game.ui.closePanel()),
   };
+}
+
+function boot() {
+  applyParams(window.__PARAMS);
+  const store = new Store(TEST ? null : undefined);
+  document.documentElement.lang = setLang(window.__LANG || store.profile.settings.lang);
+  checkLaunchVersion(query, () => startGame(store));
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
