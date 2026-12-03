@@ -1,26 +1,21 @@
-// The Zero Chill fox: the artist's skinned model (DECISIONS 97), converted by
+// The Zero Chill fox: the artist's skinned model (DECISIONS 99), converted by
 // tools/fox-model.mjs into fox-model.js. It ships without animations, so the
 // rider's IK poses turn its bones: FoxRig.pose() takes joint targets in the
 // rider's body frame and aims the legs, arms, spine, head and tail at them.
 import * as THREE from 'three';
 import { FOX_MODEL } from './fox-model.js';
 
-const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-const typed = (b64, T) => new T(bytes(b64).buffer);
+import { bytes, modelGeometry, modelTexture } from './model-data.js';
 
-// One geometry and one set of textures for every fox on screen.
 let shared = null;
 function model() {
   if (shared) return shared;
   const M = FOX_MODEL;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(typed(M.pos, Float32Array), 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(typed(M.nor, Float32Array), 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(typed(M.uv, Float32Array), 2));
-  g.setAttribute('skinIndex', new THREE.BufferAttribute(typed(M.si, Uint8Array), 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(typed(M.sw, Uint8Array), 4, true));
-  g.setIndex(new THREE.BufferAttribute(typed(M.idx, Uint16Array), 1));
-  for (const [start, count, mat] of M.groups) g.addGroup(start, count, mat === 'fur' ? 0 : 1);
+  const g = modelGeometry(M);
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(bytes(M.si), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(bytes(M.sw), 4, true));
+  g.setAttribute('aGarment', new THREE.BufferAttribute(bytes(M.garment), 1, true));
+  M.groups.forEach(([start, count], i) => g.addGroup(start, count, i));
   // How much each vertex belongs to the head (head, ears and their children):
   // Galaxy covers the body and leaves the face as painted.
   const isHead = M.bones.map(() => false);
@@ -30,64 +25,71 @@ function model() {
   const head = new Float32Array(si.length / 4);
   for (let v = 0; v < head.length; v++) for (let k = 0; k < 4; k++) if (isHead[si[v * 4 + k]]) head[v] += sw[v * 4 + k] / 255;
   g.setAttribute('aHead', new THREE.BufferAttribute(head, 1));
-  const tex = (uri, color) => {
-    if (typeof document === 'undefined' || !uri) return null;
-    const t = new THREE.TextureLoader().load(uri);
-    if (color) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
+  shared = {
+    geo: g,
+    fur: modelTexture(M.fur),
+    eye: modelTexture(M.eye),
+    outfit: modelTexture(M.outfit),
+    mask: modelTexture(M.mask, false),
   };
-  shared = { geo: g, fur: tex(M.fur, true), eye: tex(M.eye, true), mask: tex(M.mask, false) };
   return shared;
 }
 
 export function foxTextures() {
-  const s = model();
-  return { fur: s.fur, eye: s.eye };
+  return model();
 }
 
-// Shop skins recolour the painted fur by region (mask from the converter): orange
-// fur, cream fur, shorts and waistband. Each lands at its region's mean
-// brightness, so the painted light and shade stay. uTint 0 shows the paint as is;
-// uKeep (fur, cream) 1 keeps that region's paint when the skin doesn't change it.
-export function foxSkinMaterial(m) {
-  const s = model();
+export function foxSkinMaterial(m, part) {
   const u = {
     uTint: { value: 0 },
     uKeep: { value: new THREE.Vector2() },
-    uMask: { value: s.mask },
+    uMask: { value: model().mask },
     uFur: { value: new THREE.Color() },
     uCream: { value: new THREE.Color() },
-    uCloth: { value: new THREE.Color() },
+    uJacket: { value: new THREE.Color() },
+    uPants: { value: new THREE.Color() },
     uTrim: { value: new THREE.Color() },
-    uLum: { value: new THREE.Vector4(FOX_MODEL.lum.fur, FOX_MODEL.lum.cream, FOX_MODEL.lum.cloth, FOX_MODEL.lum.trim) },
+    uLum: { value: new THREE.Vector2(...FOX_MODEL.lum) },
   };
   m.userData.tint = u;
   m.defines = Object.assign(m.defines || {}, { FX_BODY: '(1.0 - vHead)' });
+  const recolour = {
+    fur: `
+    vec2 mask = texture2D(uMask, vMapUv).rg * (1.0 - uKeep);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uFur * (lum / uLum.x), mask.r);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uCream * (lum / uLum.y), mask.g);`,
+    outfit: `
+    vec3 paint = diffuseColor.rgb;
+    float trim = smoothstep(0.08, 0.26, paint.r - paint.b) * step(paint.g, paint.r);
+    if (vGarment > 0.25) {
+      vec3 cloth = vGarment > 0.75 ? uJacket : uPants;
+      diffuseColor.rgb = mix(paint, cloth * clamp(lum * 5.0, 0.0, 2.0), 0.8);
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * clamp(lum * 2.2, 0.0, 2.0), trim);`,
+  }[part];
   const before = m.onBeforeCompile;
-  m.onBeforeCompile = (sh, r) => {
-    if (before) before(sh, r);
-    Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aHead;\nvarying float vHead;\nvoid main() {\nvHead = aHead;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', 'varying float vHead;\nuniform float uTint;\nuniform vec2 uKeep;\nuniform sampler2D uMask;\nuniform vec3 uFur, uCream, uCloth, uTrim;\nuniform vec4 uLum;\nvoid main() {')
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
+  m.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float aHead, aGarment;
+varying float vHead, vGarment;
+void main() {
+  vHead = aHead;
+  vGarment = aGarment;`);
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `varying float vHead, vGarment;
+uniform float uTint;
+uniform vec2 uKeep, uLum;
+uniform sampler2D uMask;
+uniform vec3 uFur, uCream, uJacket, uPants, uTrim;
+void main() {`);
+    if (recolour) {
+      Object.assign(shader.uniforms, u);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   if (uTint > 0.5) {
-    vec3 mk = texture2D(uMask, vMapUv).rgb;
-    float trim = min(mk.r, mk.b);
-    float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 c = diffuseColor.rgb;
-    c = mix(c, uFur * (l / uLum.x), (mk.r - trim) * (1.0 - uKeep.x));
-    c = mix(c, uCream * (l / uLum.y), mk.g * (1.0 - uKeep.y));
-    c = mix(c, uCloth * (l / uLum.z), mk.b - trim);
-    c = mix(c, uTrim * (l / uLum.w), trim);
-    diffuseColor.rgb = c;
-  }`
-      );
+    float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));${recolour}
+  }`);
+    }
   };
-  m.customProgramCacheKey = () => 'foxSkin';
+  m.customProgramCacheKey = () => 'foxSkin:' + part;
   return m;
 }
 
@@ -111,7 +113,7 @@ const _c1 = new THREE.Vector3();
 const L = { a: new THREE.Vector3(), goal: new THREE.Vector3(), d: new THREE.Vector3(), perp: new THREE.Vector3(), joint: new THREE.Vector3(), end: new THREE.Vector3(), dir: new THREE.Vector3() };
 
 export class FoxRig {
-  // materials: [fur, eye] (or one for both); scale: model metres to rider units.
+  // Materials are ordered fur, eyes and outfit. Ghosts use one material.
   constructor(materials, scale) {
     const s = model();
     this.scale = scale;

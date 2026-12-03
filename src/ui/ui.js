@@ -1451,11 +1451,37 @@ export class UI {
       const goldDefs = `<defs><linearGradient id="gldx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset="0.45" stop-color="#E8B530"/><stop offset="1" stop-color="#8A5A0C"/></linearGradient></defs>`;
       const galaxyStars = `<g fill="#fff"><circle cx="22" cy="42" r="0.9"/><circle cx="35" cy="48" r="1.2"/><circle cx="40" cy="39" r="0.8"/><circle cx="27" cy="51" r="0.7"/></g>`;
       const streakDay = (id) => (CONFIG.meta.streakRewards.find((r) => r[type] === id) || {}).day;
+      const riderCard = (it) => {
+        const gold = it.fx === 'gold';
+        const galaxy = it.fx === 'galaxy';
+        const jacket = galaxy ? 'url(#galx)' : gold ? 'url(#gldx)' : it.hoodie;
+        const gear = gold ? 'url(#gldx)' : '#232732';
+        const trim = it.id === RIDERS[0].id ? '#ff761b' : it.trim;
+        return `<svg viewBox="0 0 60 60" style="position:absolute;left:50%;top:2px;width:56px;height:56px;transform:translateX(-50%)">
+          ${galaxy ? galaxyDefs : gold ? goldDefs : ''}
+          <g transform="translate(6 0) scale(0.8)">
+            <path d="M9 58 11 47Q18 39 30 39T49 47L51 58Z" fill="${jacket}"/>
+            <path d="M16 47Q30 55 44 47M30 47V58" fill="none" stroke="${trim}" stroke-width="2"/>
+            ${galaxy ? galaxyStars : ''}
+            <path d="M12 5 24 17 16 27ZM48 5 36 17 44 27Z" fill="${it.fur}"/>
+            <path d="M15 11 21 18 16 22ZM45 11 39 18 44 22Z" fill="${it.cream}"/>
+            <ellipse cx="30" cy="26" rx="16" ry="14" fill="${gold ? 'url(#gldx)' : it.fur}"/>
+            <path d="M14 28Q30 38 46 28Q42 40 30 41Q18 40 14 28Z" fill="${it.cream}"/>
+            <path d="M13 25C12 6 48 6 47 25" fill="none" stroke="${gear}" stroke-width="5"/>
+            <rect x="9" y="20" width="9" height="14" rx="4" fill="${gear}"/>
+            <rect x="42" y="20" width="9" height="14" rx="4" fill="${gear}"/>
+            <path d="M10 24v6m40-6v6" stroke="${it.gear}" stroke-width="2"/>
+            <rect x="15" y="19" width="30" height="12" rx="5" fill="${gear}" stroke="${trim}" stroke-width="1.5"/>
+            <path d="m20 24 5-2 12 1 3 3-15 1Z" fill="${gold ? '#fff1b8' : '#78c6fa'}"/>
+            <circle cx="30" cy="35" r="2.2" fill="#15161a"/>
+          </g>
+        </svg>`;
+      };
       const sw = (it) =>
         type === 'rider'
-          ? `<svg viewBox="0 0 60 60" style="position:absolute;left:50%;top:2px;width:56px;height:56px;transform:translateX(-50%)">${it.fx === 'galaxy' ? galaxyDefs : it.fx === 'gold' ? goldDefs : ''}<g transform="translate(6 0) scale(0.8)"><path d="M14 46 Q30 60 46 46 L44 34 H16 Z" fill="${it.fx === 'galaxy' ? 'url(#galx)' : it.fx === 'gold' ? 'url(#gldx)' : it.fur}"/>${it.fx === 'galaxy' ? galaxyStars : ''}<path d="M24 36 Q30 54 36 36 Z" fill="${it.fx ? 'none' : it.cream}"/><path d="M14 46 Q30 60 46 46 L47 60 H13 Z" fill="${it.fx === 'galaxy' ? 'url(#galx)' : it.fx === 'gold' ? 'url(#gldx)' : it.id === RIDERS[0].id ? '#4A4B52' : it.hoodie}"/><path d="M14 46 Q30 60 46 46" stroke="${it.id === RIDERS[0].id ? '#FF7A1A' : it.trim}" stroke-width="2.5" fill="none"/><path d="M12 6 L22 18 L16 26 Z M48 6 L38 18 L44 26 Z" fill="${it.fur}"/><path d="M14 10 L20 18 L17 22 Z M46 10 L40 18 L43 22 Z" fill="${it.cream}"/><ellipse cx="30" cy="24" rx="16" ry="13" fill="${it.fx === 'gold' ? 'url(#gldx)' : it.fur}"/><path d="M14 26 Q20 38 30 38 Q40 38 46 26 Q38 32 30 31 Q22 32 14 26 Z" fill="${it.cream}"/><ellipse cx="23.5" cy="23" rx="3.4" ry="3" fill="#FBF8F2"/><ellipse cx="36.5" cy="23" rx="3.4" ry="3" fill="#FBF8F2"/><circle cx="24.5" cy="23.4" r="1.9" fill="#7a2a08"/><circle cx="35.5" cy="23.4" r="1.9" fill="#7a2a08"/><path d="M19 18.5 L27 20 M41 18.5 L33 20" stroke="#2A1410" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="31" r="2.2" fill="#0E0F13"/></g></svg>`
+          ? riderCard(it)
           : type === 'board'
-            ? `<i class="${it.fx === 'galaxy' ? 'gx' : it.fx === 'gold' ? 'gd' : ''}" style="left:8%;top:20px;width:84%;height:18px;border-radius:9px;background:${it.deck};box-shadow:0 3px 0 ${it.edge}"></i><i style="left:36%;top:20px;width:28%;height:18px;background:${it.stripe}"></i>`
+            ? `<i class="${it.fx === 'galaxy' ? 'gx' : it.fx === 'gold' ? 'gd' : ''}" style="left:8%;top:20px;width:84%;height:18px;border-radius:9px;background:${it.deck};box-shadow:0 3px 0 ${it.id === BOARDS[0].id ? '#1cd9ff' : it.edge}"></i><i style="left:36%;top:24px;width:28%;height:10px;background:${it.id === BOARDS[0].id ? '#73f8ff' : it.stripe};clip-path:polygon(0 72%,22% 0,47% 61%,74% 0,100% 72%,75% 39%,47% 100%,20% 39%)"></i>`
             : it.id === 'none'
               ? `<i class="trail-sw none"></i>`
               : `<i class="trail-sw ${it.pulse ? 'pulse' : ''}" style="--a:${it.colors[0]};--b:${it.colors[1]};--c:${it.colors[2] || it.colors[1]};${it.rainbow ? 'background:linear-gradient(90deg,#ff4d6d,#ffd23f,#3ddc97,#35d6ff,#9b6bff,#ff4d6d);background-size:200% 100%' : ''}"></i>`;

@@ -2,9 +2,11 @@
 // blended by the game state; legs and arms are solved with two-bone IK so the
 // feet stay on the board whatever the body does, and the fox's bones follow.
 import * as THREE from 'three';
-import { toonRamp, outlineMaterial, ink } from './props.js';
+import { outlineGeo, outlineMaterial, ink } from './props.js';
+import { BOARD_MODEL } from './board-model.js';
+import { modelGeometry, modelTexture } from './model-data.js';
 import { FoxRig, foxSkinMaterial, foxTextures } from './fox.js';
-import { RIDERS } from '../config.js';
+import { BOARDS, RIDERS } from '../config.js';
 
 // Shards skin effects (DECISIONS 68, 83), one shader hook on every fox and board
 // material, switched per material by its uFx uniform:
@@ -118,13 +120,11 @@ function fxMaterial(m) {
 // soft halo, tilted, additive so it glows against snow and sky.
 function galaxyRing(parent) {
   const g = new THREE.Group();
-  g.userData.bake = true;
   const add = (tube, color, opacity) => {
     const mesh = new THREE.Mesh(
       new THREE.TorusGeometry(0.78, tube, 8, 64),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
     );
-    mesh.userData.bake = true;
     mesh.rotation.x = Math.PI / 2 - 0.35; // tilted; the group turning makes the tilt wobble like an orbit
     g.add(mesh);
     return mesh;
@@ -134,7 +134,6 @@ function galaxyRing(parent) {
   // Two small stars riding the ring show it travelling.
   for (const a of [0, Math.PI]) {
     const star = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
-    star.userData.bake = true;
     star.position.set(Math.cos(a) * 0.78, Math.sin(a) * 0.78, 0);
     g.children[0].add(star);
   }
@@ -146,10 +145,9 @@ function galaxyRing(parent) {
 // Parts that never move against their joint are drawn as one mesh per
 // material (DECISIONS 77): the fox was 126 draw calls, most of a budget
 // phone's frame. parts: [{ geo, m }] with m the part's matrix in joint space.
-const HIDDEN = 31; // the camera never renders this layer: the source parts stay for re-baking
 const _v = new THREE.Vector3();
 const _n = new THREE.Matrix3();
-function mergeParts(parts, withColor) {
+function mergeParts(parts) {
   let nv = 0;
   let ni = 0;
   for (const { geo } of parts) {
@@ -159,7 +157,6 @@ function mergeParts(parts, withColor) {
   const pos = new Float32Array(nv * 3);
   const nor = new Float32Array(nv * 3);
   const uv = new Float32Array(nv * 2);
-  const col = withColor ? new Float32Array(nv * 3) : null;
   const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   let vo = 0;
   let io = 0;
@@ -167,7 +164,6 @@ function mergeParts(parts, withColor) {
     const P = geo.attributes.position;
     const N = geo.attributes.normal;
     const U = geo.attributes.uv;
-    const C = geo.attributes.color;
     _n.getNormalMatrix(m);
     for (let i = 0; i < P.count; i++) {
       const o = (vo + i) * 3;
@@ -185,11 +181,6 @@ function mergeParts(parts, withColor) {
         uv[(vo + i) * 2] = U.getX(i);
         uv[(vo + i) * 2 + 1] = U.getY(i);
       }
-      if (col && C) {
-        col[o] = C.getX(i);
-        col[o + 1] = C.getY(i);
-        col[o + 2] = C.getZ(i);
-      }
     }
     if (geo.index) for (let i = 0; i < geo.index.count; i++) idx[io + i] = geo.index.getX(i) + vo;
     else for (let i = 0; i < P.count; i++) idx[io + i] = vo + i;
@@ -200,9 +191,56 @@ function mergeParts(parts, withColor) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
+}
+
+const STANCE = [-0.26, 0.26];
+let sharedBoard;
+function boardModels() {
+  if (sharedBoard) return sharedBoard;
+  const deck = modelGeometry(BOARD_MODEL.deck);
+  const bindings = [];
+  for (const z of STANCE) {
+    const m = new THREE.Matrix4().makeTranslation(0, 0, z);
+    bindings.push(
+      { geo: new THREE.BoxGeometry(0.31, 0.021, 0.16).translate(0, 0.095, 0), m },
+      { geo: new THREE.BoxGeometry(0.03, 0.13, 0.16).translate(-0.15, 0.16, 0), m },
+      { geo: new THREE.CylinderGeometry(0.095, 0.095, 0.065, 10, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).translate(0.035, 0.105, 0), m },
+    );
+  }
+  const binding = mergeParts(bindings);
+  for (const { geo } of bindings) geo.dispose();
+  sharedBoard = {
+    deck,
+    edge: modelGeometry(BOARD_MODEL.edge),
+    stripe: modelGeometry(BOARD_MODEL.stripe),
+    binding,
+    outline: outlineGeo(deck),
+    deckMap: modelTexture(BOARD_MODEL.deck.map),
+    printMask: modelTexture(BOARD_MODEL.stripe.map, false),
+  };
+  return sharedBoard;
+}
+
+function deckMaterial(map) {
+  const m = fxMaterial(new THREE.MeshLambertMaterial({ map }));
+  const tint = { amount: { value: 0 }, color: { value: new THREE.Color() } };
+  m.userData.boardTint = tint;
+  const before = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.uniforms.uBoardTint = tint.amount;
+    shader.uniforms.uBoardColor = tint.color;
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uBoardTint;
+uniform vec3 uBoardColor;
+void main() {`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uBoardColor * (0.45 + 1.55 * lum), uBoardTint);`);
+  };
+  m.customProgramCacheKey = () => 'deckArt';
+  return m;
 }
 
 // hip [x,y,z], leanF (towards toes, +x), leanS (towards travel, -z), hands, board tweak,
@@ -223,7 +261,7 @@ const KEYS = Object.keys(POSES.ride);
 const OLD_ARM = 0.53;
 const OLD_TORSO = 0.44;
 const FOX_SCALE = 1; // the model's metres in rider units
-const DECK_TOP = 0.088; // top of the deck stripe, where the paws stand
+const DECK_TOP = 0.105; // top of the bindings under the boots
 const _c1 = new THREE.Color();
 const _c2 = new THREE.Color();
 
@@ -241,56 +279,31 @@ export class Rider {
     this.yaw = 0;
     this.time = 0;
 
-    const mk = (hex, o) => (this.ghost ? null : fxMaterial(new THREE.MeshToonMaterial(Object.assign({ color: hex, gradientMap: toonRamp() }, o))));
     this.ghostMat = this.ghost ? new THREE.MeshBasicMaterial({ color: '#7fe3ff', transparent: true, opacity: 0.32, depthWrite: false, fog: false }) : null;
-    // The fox is drawn as painted (no toon bands, no ink); the board keeps the world's look.
-    const tex = this.ghost ? null : foxTextures();
-    this.mats = {
-      fox: this.ghost ? null : foxSkinMaterial(fxMaterial(new THREE.MeshLambertMaterial({ map: tex.fur }))),
-      eye: this.ghost ? null : new THREE.MeshLambertMaterial({ map: tex.eye }),
-      binding: mk('#24262E'),
-      deck: mk('#15161A'), stripe: mk('#1E6FE8'), edge: mk('#E0262E'),
-    };
-    const mat = (name) => this.ghostMat || this.mats[name];
-    const ink = this.ghost ? null : outlineMaterial(0.013);
-    const add = (geo, name, parent, bare) => {
-      const m = new THREE.Mesh(geo, mat(name));
-      (parent || this.body).add(m);
-      if (ink && !bare) m.add(new THREE.Mesh(geo, ink));
-      return m;
-    };
-
-    // Board: rounded plank along z.
-    this.board = new THREE.Group();
-    this.body.add(this.board);
-    const shape = new THREE.Shape();
-    const w = 0.17;
-    const l = 0.8;
-    const r = 0.16;
-    shape.moveTo(-w, -l + r);
-    shape.lineTo(-w, l - r);
-    shape.quadraticCurveTo(-w, l, 0, l + 0.03);
-    shape.quadraticCurveTo(w, l, w, l - r);
-    shape.lineTo(w, -l + r);
-    shape.quadraticCurveTo(w, -l, 0, -l - 0.03);
-    shape.quadraticCurveTo(-w, -l, -w, -l + r);
-    const deckGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false, curveSegments: 5 }).rotateX(Math.PI / 2).translate(0, 0.075, 0);
-    add(deckGeo, 'deck', this.board);
-    add(new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 5 }).rotateX(Math.PI / 2).translate(0, 0.032, 0).scale(1.05, 1, 1.02), 'edge', this.board);
-    add(new THREE.BoxGeometry(0.3, 0.012, 0.5).translate(0, 0.082, 0), 'stripe', this.board);
-    add(new THREE.BoxGeometry(0.24, 0.012, 0.12).translate(0, 0.082, -0.62), 'stripe', this.board);
-    // Bindings for bare paws: a base plate, a highback at the heel and a strap over the foot.
-    this.feet = [new THREE.Vector3(0, 0, -0.26), new THREE.Vector3(0, 0, 0.26)];
-    for (const f of this.feet) {
-      const b = new THREE.Group();
-      b.position.copy(f);
-      this.board.add(b);
-      add(new THREE.BoxGeometry(0.3, 0.014, 0.15).translate(0, 0.095, 0), 'binding', b);
-      add(new THREE.BoxGeometry(0.03, 0.15, 0.15).translate(-0.15, 0.17, 0), 'binding', b);
-      add(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 10, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).translate(0.03, 0.095, 0), 'binding', b, true);
+    const board = boardModels();
+    this.mats = {};
+    if (!this.ghost) {
+      const tex = foxTextures();
+      for (const part of ['fur', 'eye', 'outfit']) {
+        this.mats[part] = foxSkinMaterial(fxMaterial(new THREE.MeshLambertMaterial({ map: tex[part] })), part);
+      }
+      this.mats.deck = deckMaterial(board.deckMap);
+      this.mats.stripe = fxMaterial(new THREE.MeshLambertMaterial({
+        alphaMap: board.printMask, alphaTest: 0.15, color: '#73f8ff', emissive: '#009ca3', emissiveIntensity: 0.5,
+      }));
+      this.mats.edge = fxMaterial(new THREE.MeshLambertMaterial({ color: '#1cd9ff', emissive: '#09a9db', emissiveIntensity: 0.4 }));
+      this.mats.binding = new THREE.MeshLambertMaterial({ color: '#24262e' });
     }
 
-    this.fox = new FoxRig(this.ghostMat || [this.mats.fox, this.mats.eye], FOX_SCALE);
+    this.board = new THREE.Group();
+    this.body.add(this.board);
+    for (const part of ['deck', 'edge', 'stripe', 'binding']) {
+      if (this.ghost && part === 'stripe') continue;
+      this.board.add(new THREE.Mesh(board[part], this.ghostMat || this.mats[part]));
+    }
+    if (!this.ghost) this.board.add(new THREE.Mesh(board.outline, outlineMaterial(0.013)));
+
+    this.fox = new FoxRig(this.ghostMat || [this.mats.fur, this.mats.eye, this.mats.outfit], FOX_SCALE);
     this.body.add(this.fox.root);
     this.tailPose = this.fox.tail.map(() => [0, 0]);
     const V = () => new THREE.Vector3();
@@ -302,71 +315,31 @@ export class Rider {
     };
     this.root.scale.setScalar(1.22);
     this.spin = 0;
-    // The board's fixed parts are drawn merged (DECISIONS 77).
-    this.bakeSets = [[this.board]];
-    this.bake();
     this.solve();
-  }
-
-  // (Re)build each joint's merged meshes from its fixed parts, which stay in
-  // the scene graph on a layer the camera skips.
-  bake() {
-    for (const [joint, skip] of this.bakeSets) {
-      for (const m of joint.userData.baked || []) {
-        joint.remove(m);
-        m.geometry.dispose();
-      }
-      const byMat = new Map();
-      const walk = (node, mat) => {
-        for (const c of node.children) {
-          if (c.userData.bake || c === skip) continue;
-          c.updateMatrix();
-          const m = mat.clone().multiply(c.matrix);
-          if (c.isMesh) {
-            if (!byMat.has(c.material)) byMat.set(c.material, []);
-            byMat.get(c.material).push({ geo: c.geometry, m });
-            c.layers.set(HIDDEN);
-          }
-          walk(c, m);
-        }
-      };
-      if (joint.isMesh) {
-        byMat.set(joint.material, [{ geo: joint.geometry, m: new THREE.Matrix4() }]);
-        joint.layers.set(HIDDEN);
-      }
-      walk(joint, new THREE.Matrix4());
-      joint.userData.baked = [];
-      for (const [material, parts] of byMat) {
-        const mesh = new THREE.Mesh(mergeParts(parts, !!material.vertexColors), material);
-        mesh.userData.bake = true;
-        joint.add(mesh);
-        joint.userData.baked.push(mesh);
-      }
-    }
   }
 
   setSkin(rider, board) {
     if (this.ghost) return;
     const m = this.mats;
     if (rider) {
-      // Gold turns the whole fox to metal; Galaxy covers the body and leaves the face.
-      // Other skins recolour the shorts (in the skin's hoodie colours) and any fur
-      // colour that differs from the mascot's; the default skin and the effect
-      // skins keep the artist's paint.
       const fx = FX[rider.fx] || 0;
-      m.fox.userData.fx.value = fx;
-      const u = m.fox.userData.tint;
-      u.uTint.value = fx || rider.id === RIDERS[0].id ? 0 : 1;
+      const tint = fx || rider.id === RIDERS[0].id ? 0 : 1;
       const near = (a, b) => {
         _c1.set(a);
         _c2.set(b);
         return Math.abs(_c1.r - _c2.r) + Math.abs(_c1.g - _c2.g) + Math.abs(_c1.b - _c2.b) < 0.2;
       };
-      u.uKeep.value.set(near(rider.fur, RIDERS[0].fur) ? 1 : 0, near(rider.cream, RIDERS[0].cream) ? 1 : 0);
-      u.uFur.value.set(rider.fur);
-      u.uCream.value.set(rider.cream);
-      u.uCloth.value.set(rider.hoodie);
-      u.uTrim.value.set(rider.trim);
+      for (const part of ['fur', 'eye', 'outfit']) m[part].userData.fx.value = fx;
+      const fur = m.fur.userData.tint;
+      fur.uTint.value = tint;
+      fur.uKeep.value.set(near(rider.fur, RIDERS[0].fur) ? 1 : 0, near(rider.cream, RIDERS[0].cream) ? 1 : 0);
+      fur.uFur.value.set(rider.fur);
+      fur.uCream.value.set(rider.cream);
+      const outfit = m.outfit.userData.tint;
+      outfit.uTint.value = tint;
+      outfit.uJacket.value.set(rider.hoodie);
+      outfit.uPants.value.set(rider.shorts);
+      outfit.uTrim.value.set(rider.trim);
       if (fx === FX.galaxy && !this.ring) this.ring = galaxyRing(this.root);
       if (this.ring) this.ring.visible = fx === FX.galaxy;
     }
@@ -374,9 +347,13 @@ export class Rider {
       const fx = FX[board.fx] || 0;
       m.deck.userData.fx.value = fx;
       for (const k of ['stripe', 'edge']) m[k].userData.fx.value = fx === FX.gold ? fx : 0;
-      m.deck.color.set(board.deck);
-      m.stripe.color.set(board.stripe);
-      m.edge.color.set(board.edge);
+      const classic = board.id === BOARDS[0].id;
+      m.deck.userData.boardTint.amount.value = classic || fx ? 0 : 1;
+      m.deck.userData.boardTint.color.value.set(board.deck);
+      m.stripe.color.set(classic ? '#73f8ff' : board.stripe);
+      m.stripe.emissive.copy(m.stripe.color);
+      m.edge.color.set(classic ? '#1cd9ff' : board.edge);
+      m.edge.emissive.copy(m.edge.color);
     }
   }
 
@@ -423,7 +400,7 @@ export class Rider {
     t.head = p.head;
     // Ankles above the bindings, the foot centred on the board.
     for (let k = 0; k < 2; k++) {
-      t.feet[k].set(-f.ankleBack, DECK_TOP + f.ankleUp, this.feet[k].z).applyMatrix4(this.board.matrix);
+      t.feet[k].set(-f.ankleBack, DECK_TOP + f.ankleUp, STANCE[k]).applyMatrix4(this.board.matrix);
       t.kneeHint[k].set(1, 0.15, (k ? 0.11 : -0.11) * 2.2);
     }
     // Hands: the pose's hand target as seen from the old rig's shoulder, scaled to
