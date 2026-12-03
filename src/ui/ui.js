@@ -1118,7 +1118,7 @@ export class UI {
       }
     } else if (a.status === 'rejected') line = a.reason ? t('online.rejected', { r: a.reason }) : t('online.rejectedPlain');
     else if (a.status === 'signin') line = t('online.signin');
-    else line = t('online.failed');
+    else line = t(a.queued ? 'online.queued' : 'online.failed');
     const retry = a.status === 'failed' || a.status === 'signin';
     el.className = 'online ' + a.status;
     el.innerHTML =
