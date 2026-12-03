@@ -28,8 +28,8 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 - 90% of the pot goes to the winner. The other 10% is a house fee paid to one Zero Chill account (`avalanche_race_config.house_user`, owner's decision 2026-11-24, DECISIONS 60). Until that account is set, the fee is burned (nobody receives it). Results show it as "Fee", or "Burned" while no account is set.
 
 **Race size**
-- 2 to 50 riders per race. If more than 50 check in, a second race opens in the same cycle.
-- Fewer than 2 checked in: no race, everyone is refunded.
+- 2 to 50 riders per race, both read from `avalanche_race_config` (`min_riders`, `max_riders`), so the website can change them without an update. The 51st check-in gets "race full" and waits for the next race; there is no second race in the same cycle (planned at first, never built).
+- Fewer than the minimum connected at the lock: no race, everyone is refunded.
 
 **Ending**
 - After a set time the avalanche speeds up and the slope gets denser until nobody can survive, so every race ends naturally (target: within about 4 minutes) and the next cycle starts on time.
@@ -47,9 +47,12 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 - Tested: the race server suite rides a 5-rider grid race (slots, starts, death ticks agree, looks). In the browser against four Node riders: the lobby grid with tags and emotes, leaving the lobby, a full 5-rider race from the grid, and the intro stepped frame by frame (lobby shot, flyover, 3-2-1 behind the fox); fading and trails checked in numbers and one screenshot. Not yet seen: a phone, Safari, the banner animation (the hidden pane freezes CSS animations).
 - A rider who is out while at least two others still ride follows one of them (switchable with the arrows) until the results, and can still send quick chat. Leave goes back to the title.
 
-**Ties and disconnects**
+**Ties and disconnects** (DECISIONS 106)
 - Riders who die on the same simulation frame are ranked by distance travelled; only an exact tie on distance too splits the 90%.
-- A rider whose inputs stop arriving is out at their last confirmed frame. No refund.
+- A dropped connection keeps its seat for 20 s while Colyseus reconnects by itself (`onDrop` → `allowReconnection`). During a race the 3 s input grace still decides: a rider whose inputs fall 3 s behind is out at their last confirmed frame, with no refund. Back in time, the server says where its replay is (`resume`) and the phone resends from there; batches that overlap are trimmed, a batch with a gap asks for a resend instead of putting the rider out.
+- A rider not connected at the lock (the app closed, the connection never came back) is withdrawn and refunded before the race starts, instead of riding nothing and losing the fee.
+- Leaving the room on purpose mid-race counts as dying at the last confirmed frame.
+- A restart or redeploy cancels and refunds, at start-up, every race the ledger still has open or racing (they belong to the process that is gone); a running process still only cancels races two cycles old.
 
 ## Needs from the website (Lovable)
 

@@ -592,6 +592,8 @@ class Game {
     if (type === 'go' && this.raceMode && m.race === this.raceMode.id) this.raceMode.go = true;
     if (type === 'rematch' && !this.raceMode) m.race ? this.beginRematch(m) : this.ui.toast(t('race.noRematch'));
     if (type === 'riders' && this.raceMode) this.raceStanding(m);
+    if (type === 'resume' && this.raceMode && m.race === this.raceMode.id) this.raceResend(m.tick);
+    if (type === 'drop' && this.raceMode) this.ui.toast(t('race.reconnecting'));
     if (type === 'checkin') {
       this.audio.play(m.ok ? 'buy' : 'deny');
       if (m.ok && this.state === 'title') this.ui.closePanel(), this.ui.openPanel('lobby');
@@ -650,7 +652,7 @@ class Game {
     this.ui.el.hud.classList.add('racing');
     this.wiping = false;
     this.attempt = null;
-    this.raceMode = { id: info.id, seed: info.seed, ramp: info.ramp, me: info.me, goAt: info.goAt, go: false, batch: [], ticks: 0, from: 0, shown: false, ghosts: new Map(), snapAt: 0, alive: new Map(), looks: new Map(info.riders.map((r) => [r.i, r.look])), riders: info.riders, pot: info.pot };
+    this.raceMode = { id: info.id, seed: info.seed, ramp: info.ramp, me: info.me, goAt: info.goAt, go: false, batch: [], ticks: 0, from: 0, all: [], shown: false, ghosts: new Map(), snapAt: 0, alive: new Map(), looks: new Map(info.riders.map((r) => [r.i, r.look])), riders: info.riders, pot: info.pot };
     const mine = info.riders.find((r) => r.i === info.me);
     // Each rider starts from their own grid slot (DECISIONS 70).
     this.newSim(info.seed, { ramp: info.ramp, start: mine && mine.start });
@@ -835,6 +837,28 @@ class Game {
     if (last && last[1] === tx && last[2] === flags) last[0]++;
     else q.batch.push([1, tx, flags]);
     q.ticks++;
+    // The whole ride too, so inputs lost in a dropped connection can be sent again.
+    const prev = q.all[q.all.length - 1];
+    if (prev && prev[1] === tx && prev[2] === flags && prev[0] < 600) prev[0]++;
+    else q.all.push([1, tx, flags]);
+  }
+
+  // The server's replay is at `tick` (after a reconnect): send everything already sent
+  // from there again; the server skips what it has.
+  raceResend(tick) {
+    const q = this.raceMode;
+    if (!(tick >= 0 && tick < q.from)) return;
+    const runs = [];
+    let skip = tick;
+    let want = q.from - tick;
+    for (const [count, tx, flags] of q.all) {
+      if (want <= 0) break;
+      const cut = Math.min(skip, count);
+      skip -= cut;
+      const use = Math.min(count - cut, want);
+      if (use > 0) runs.push([use, tx, flags]), (want -= use);
+    }
+    this.race.sendInputs(q.id, tick, runs);
   }
 
   raceFlush(force) {

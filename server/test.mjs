@@ -67,12 +67,34 @@ async function rider(tag, brain, displayName) {
   room.onMessage('chat', (m) => me.chat.push(m));
   room.onMessage('countdown', (m) => {
     me.msgs.countdown = m;
-    if (m.me >= 0) me.race = { id: m.id, sim: new Sim(m.seed, { ramp: m.ramp, start: m.riders[m.me].start }), bot: new Bot() };
+    if (m.me >= 0) me.race = { id: m.id, sim: new Sim(m.seed, { ramp: m.ramp, start: m.riders[m.me].start }), bot: new Bot(), all: [] };
+  });
+  // The server's replay is behind (inputs lost in a drop): send everything again from its tick.
+  room.onMessage('resume', (m) => {
+    if (!me.race || me.race.id !== m.race) return;
+    me.resumes = (me.resumes || 0) + 1;
+    const runs = [];
+    let skip = m.tick;
+    for (const [count, tx, flags] of me.race.all) {
+      const cut = Math.min(skip, count);
+      skip -= cut;
+      if (count - cut > 0) runs.push([count - cut, tx, flags]);
+    }
+    if (runs.length) room.send('inputs', { race: m.race, from: m.tick, runs });
   });
   room.onMessage('go', (m) => {
     if (!me.race || me.race.id !== m.race) return;
     if (brain === 'cheat') return room.send('inputs', { race: m.race, from: 0, runs: [[600, 0, 0]] });
     if (brain === 'leave') return setTimeout(() => room.leave(), 1500);
+    // 'drop' rides like 'left' but loses its connection for a moment mid-race (as a phone
+    // switching networks does), and the first batch after it is lost, leaving a gap.
+    if (brain === 'drop') {
+      setTimeout(() => {
+        me.dropped = true;
+        me.loseNext = true;
+        room.connection.transport.close(4010); // MAY_TRY_RECONNECT: the SDK reconnects by itself
+      }, 1500);
+    }
     me.timer = setInterval(() => sendTicks(me), 100);
   });
   await until(() => me.msgs.hello && me.balance != null, 5000, tag + ' hello');
@@ -86,7 +108,7 @@ function sendTicks(me) {
   for (let k = 0; k < CONFIG.race.sendEvery && sim.phase === 'ride'; k++) {
     // 'left' holds hard left: on this short slope it outlasts a rider who doesn't
     // steer by about 12 ticks on any seed, without riding like the bot.
-    const input = quantise(me.brain === 'bot' ? bot.decide(sim) : { tx: me.brain === 'left' ? -1 : 0, jump: false, grab: false });
+    const input = quantise(me.brain === 'bot' ? bot.decide(sim) : { tx: me.brain === 'left' || me.brain === 'drop' ? -1 : 0, jump: false, grab: false });
     const tx = Math.round(input.tx * 100);
     const flags = (input.jump ? 1 : 0) | (input.grab ? 2 : 0);
     const last = runs[runs.length - 1];
@@ -95,7 +117,13 @@ function sendTicks(me) {
     sim.step(input);
     sim.events.length = 0;
   }
-  if (runs.length) me.room.send('inputs', { race: id, from, runs });
+  for (const [count, tx, flags] of runs) {
+    const prev = me.race.all[me.race.all.length - 1];
+    if (prev && prev[1] === tx && prev[2] === flags && prev[0] + count <= 600) prev[0] += count;
+    else me.race.all.push([count, tx, flags]);
+  }
+  if (me.loseNext && runs.length && me.room.connection.isOpen) me.loseNext = false; // lost in the drop
+  else if (runs.length) me.room.send('inputs', { race: id, from, runs });
   if (sim.phase !== 'ride') {
     me.localDeath = sim.tick;
     clearInterval(me.timer);
@@ -463,6 +491,72 @@ test('a race left open by a restart is cancelled and its fees refunded; a curren
   ok(staleLogs.some((l) => l.includes(staleId) && l.includes('1 refunded')), staleLogs.join('; '));
 });
 
+// --- 9. reliability: reconnecting mid-race, no-shows, restarts, the minimum ---------------
+// A rider whose connection drops mid-race comes back and keeps riding (the SDK reconnects;
+// a lost batch is resent from the server's tick). The SDK reconnects only after 5 s connected.
+const J = await rider('dropper', 'drop');
+const K = await rider('steady', 'none');
+await wait(5500);
+const race9 = await checkIn([J, K]);
+await until(() => resultFor(J, race9), 60000, 'reconnect race result');
+await wait(800);
+
+// A rider who checks in and then leaves before the lock is refunded; the race goes on.
+const N1 = await rider('noshow', 'none');
+const N2 = await rider('showA', 'left');
+const N3 = await rider('showB', 'none');
+const noShowBefore = N1.balance;
+const race10 = await checkIn([N1, N2, N3]);
+N1.room.leave();
+await until(() => resultFor(N2, race10), 60000, 'no-show race result');
+await wait(800);
+const noShowAfter = (await db.rpc('race_balance', { p_user: (await db.user(N1.token)).id })).balance;
+
+// The minimum comes from the race settings: at 3, two riders don't make a race.
+const setMin = (n) => fetch(db.s.url + '/rest/v1/avalanche_race_config?id=eq.1', { method: 'PATCH', headers: { apikey: db.s.service, Authorization: 'Bearer ' + db.s.service, 'Content-Type': 'application/json' }, body: JSON.stringify({ min_riders: n }) });
+await setMin(3);
+const M1 = await rider('minA', 'none');
+const M2 = await rider('minB', 'none');
+const race11 = await checkIn([M1, M2]);
+await until(() => M1.msgs.cancelled && M1.msgs.cancelled.race === race11, 30000, 'minimum cancel');
+await setMin(2);
+
+// At start-up every race left in the ledger belongs to a process that is gone: refunded at once.
+const lateUser = await db.user(await signUp('late'));
+const lateId = 'r' + (Date.now() + CYCLE).toString(36) + '-oldprocess';
+await db.rpc('race_open', { p_race: lateId, p_seed: 9 });
+const lateBefore = (await db.rpc('race_balance', { p_user: lateUser.id })).balance;
+await db.rpc('race_check_in', { p_race: lateId, p_user: lateUser.id });
+await EnduranceRoom.prototype.closeStale.call({ db, cycleMs: CYCLE, next: null, race: null, log: () => {} }, Date.now(), true);
+const lateAfter = { status: await statusOf(lateId), balance: (await db.rpc('race_balance', { p_user: lateUser.id })).balance };
+
+test('a rider who drops mid-race reconnects and keeps riding (a lost batch is resent)', () => {
+  const res = resultFor(J, race9);
+  ok(J.dropped, 'the connection was dropped');
+  ok(logs.some((l) => l.startsWith('drop')) && logs.some((l) => l.startsWith('back')), 'server saw the drop and the return');
+  ok((J.resumes || 0) >= 1, 'the server asked for the lost inputs');
+  eq(byName(res, J).place, 1, 'still won');
+  eq(byName(res, J).reason, 'last alive');
+  eq(byName(res, K).tick, K.localDeath, 'the other rider\'s death tick still agrees');
+});
+
+test('a rider who leaves before the lock is refunded; the race goes on without them', () => {
+  const res = resultFor(N2, race10);
+  eq(res.standings.length, 2, 'two riders raced');
+  ok(!res.standings.some((x) => x.name.startsWith('noshow')), 'the no-show is not in the standings');
+  eq(noShowAfter, noShowBefore, 'fee refunded');
+  ok(logs.some((l) => l.startsWith('no-show') && l.includes('refunded')), 'logged');
+});
+
+test('the minimum riders comes from the race settings', () => {
+  eq(M1.msgs.cancelled.reason, 'not enough riders');
+});
+
+test('at start-up a race left by a gone process is cancelled and refunded at once', () => {
+  eq(lateAfter.status, 'cancelled');
+  eq(lateAfter.balance, lateBefore, 'fee refunded');
+});
+
 const failed = report();
-if (failed) console.log(logs.join('\n'));
+if (failed || process.env.RACE_LOGS) console.log(logs.join("\n"));
 process.exit(failed ? 1 : 0);
