@@ -165,6 +165,7 @@ class Game {
         else if (this.attempt) this.ui.busy('save', t('busy.save')), this.host.retry(this.attempt.id);
       },
       signIn: (email, password) => (this.ui.busy('account', t('busy.signin')), this.host.live.signIn(email, password).finally(() => this.ui.done('account'))),
+      signInSso: () => (this.ui.busy('account', t('busy.sso')), this.host.live.signInSso().finally(() => this.ui.done('account'))),
       signOut: () => (this.ui.busy('account', t('busy.signout')), this.host.live.signOut().finally(() => this.ui.done('account'))),
       refreshOnline: () => this.host.refresh(),
       tap: (name) => {
