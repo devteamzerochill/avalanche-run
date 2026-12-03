@@ -77,18 +77,35 @@ export class RaceClient {
     this.status = 'connecting';
     this.error = '';
     this.emit('status');
-    try {
+    // Each attempt has a number; a later attempt or a disconnect abandons this one.
+    const seq = (this.seq = (this.seq || 0) + 1);
+    const attempt = (async () => {
       const token = await getToken();
       if (!token) throw new Error('signed out');
       const Colyseus = await loadSdk();
       const client = new Colyseus.Client(raceServer());
-      const room = await client.join('endurance', { token });
+      return client.join('endurance', { token });
+    })();
+    // A step can stall instead of failing (iOS pauses the network while the sign-in sheet
+    // is open), which left the lobby on "Connecting" for good: give up after 30 s and retry
+    // (long enough for a slow join on weak data, measured up to ~15 s at an iPhone's launch).
+    let timer;
+    const limit = new Promise((resolve, reject) => (timer = setTimeout(() => reject(new Error('timed out')), 30000)));
+    // A join that lands after its attempt was abandoned leaves the room again at once.
+    attempt.then((room) => seq !== this.seq && room.leave(), () => {});
+    try {
+      const room = await Promise.race([attempt, limit]);
+      clearTimeout(timer);
+      if (seq !== this.seq) return;
       this.room = room;
       this.status = 'online';
       this.tries = 0;
       this.wire(room);
       this.startPing(room);
     } catch (err) {
+      clearTimeout(timer);
+      if (seq !== this.seq) return;
+      this.seq++; // a timed-out join that lands later is left at once
       this.status = 'error';
       this.error = (err && err.message) || String(err);
       this.retry();
@@ -114,6 +131,7 @@ export class RaceClient {
 
   disconnect() {
     this.wanted = false;
+    this.seq = (this.seq || 0) + 1; // abandon an attempt still under way
     clearTimeout(this.retryT);
     const room = this.room;
     this.room = null;

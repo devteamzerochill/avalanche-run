@@ -94,6 +94,7 @@ export class LiveBackend {
     this.session = this.loadSession();
     this.runs = new Map(); // attempt -> server run id
     this.startSeq = 0;
+    this.sending = new Set(); // keys of scores being sent right now
     this.sso = APP && target.sso && plugins().Browser && plugins().App ? target.sso : null;
     if (this.sso) this.listenSso();
     // Back online, or back in the app: send what's waiting.
@@ -155,6 +156,8 @@ export class LiveBackend {
   // back through the app link with a code. Resolves once signed in; rejects with
   // .code 'cancelled' (browser closed), 'denied', 'state' or the server's message.
   async signInSso() {
+    // Already waiting for the browser (a second tap while the sheet slides up): same sign-in.
+    if (this.ssoWait) return this.ssoWait.promise;
     const verifier = randomB64(48);
     const state = randomB64(16);
     const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
@@ -165,10 +168,11 @@ export class LiveBackend {
     this.ssoPending = { verifier, state };
     const q = new URLSearchParams({ client_id: this.sso.clientId, response_type: 'code', redirect_uri: this.sso.redirect, scope: SSO_SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256' });
     const url = this.url + '/auth/v1/oauth/authorize?' + q.toString().replace(/\+/g, '%20');
-    return new Promise((resolve, reject) => {
-      this.ssoWait = { resolve, reject };
-      plugins().Browser.open({ url }).catch((err) => this.ssoEnd(err));
-    });
+    const wait = {};
+    wait.promise = new Promise((resolve, reject) => Object.assign(wait, { resolve, reject }));
+    this.ssoWait = wait;
+    plugins().Browser.open({ url }).catch((err) => this.ssoEnd(err));
+    return wait.promise;
   }
 
   listenSso() {
@@ -372,9 +376,16 @@ export class LiveBackend {
     // submit_avalanche_run reads them from p_stats.distance and has no p_metres.
     if (this.profileApi) args.p_stats = m.stats || {};
     else if (m.stats && Number.isFinite(m.stats.distance)) args.p_metres = Math.max(0, Math.floor(m.stats.distance));
+    // Written to the phone before the first try, so closing the game while it saves (even
+    // before "no connection" shows) can't lose it; removed once the server has answered.
+    const kept = this.queueUnsent(m.attempt, args);
+    this.sending.add(args.p_key);
     const res = await this.sendRun(args);
-    // Couldn't reach the server at all: keep it on the phone and send it once back online.
-    const queued = res.status === 'failed' && res.retryable && this.queueUnsent(m.attempt, args);
+    this.sending.delete(args.p_key);
+    // Never reached the server, or the session lapsed: it stays and goes out later.
+    const keep = (res.status === 'failed' && res.retryable) || res.status === 'signin';
+    if (kept && !keep) this.dropUnsent(args.p_key);
+    const queued = kept && keep && res.status !== 'signin';
     this.send({ type: 'submit_result', attempt: m.attempt, status: res.status, reason: res.reason, result: res.result, queued });
     this.pushAll();
   }
@@ -427,6 +438,10 @@ export class LiveBackend {
     } catch (err) {}
   }
 
+  dropUnsent(key) {
+    this.saveUnsent(this.loadUnsent().filter((x) => x.args.p_key !== key));
+  }
+
   queueUnsent(attempt, args) {
     const user = this.session && this.session.user && this.session.user.id;
     if (!user) return false;
@@ -441,9 +456,10 @@ export class LiveBackend {
   async flushUnsent() {
     if (this.flushing || !this.session || !this.session.user) return;
     const today = utcDateKey();
-    let q = this.loadUnsent().filter((x) => x.day === today);
+    const q = this.loadUnsent().filter((x) => x.day === today);
     this.saveUnsent(q);
-    const mine = q.filter((x) => x.user === this.session.user.id);
+    // Not one a run still on screen is sending right now: that send settles it.
+    const mine = q.filter((x) => x.user === this.session.user.id && !this.sending.has(x.args.p_key));
     if (!mine.length) return;
     this.flushing = true;
     let saved = 0;
@@ -452,8 +468,7 @@ export class LiveBackend {
         const res = await this.sendRun(x.args);
         if (res.status === 'failed' && res.retryable) break;
         if (res.status === 'signin') break;
-        q = q.filter((y) => y !== x);
-        this.saveUnsent(q);
+        this.dropUnsent(x.args.p_key); // read afresh: a new run may have been kept meanwhile
         if (res.status === 'counted' || res.status === 'duplicate') saved++;
         // The run may still be on screen: let it show its real result.
         this.send({ type: 'submit_result', attempt: x.attempt, status: res.status, reason: res.reason, result: res.result });
