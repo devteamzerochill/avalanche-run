@@ -493,7 +493,7 @@ export class Rider {
     // Integrate the phase so a boost or a landing can't skip part of a wag.
     const greeting = name === 'idle' || name === 'cheer';
     const sp = greeting ? 0 : s.speed01 || 0;
-    const rate = greeting ? (name === 'cheer' ? 9 : 4) : 2.9 - 1.2 * sp;
+    const rate = greeting ? (name === 'cheer' ? 9 : 4) : 3.2 - 0.6 * sp;
     this.tailPhase = (this.tailPhase + dt * rate) % (2 * Math.PI);
     // At chase-camera distance the tip needs a broad arc even at full speed.
     const wag = greeting ? 0.35 : s.wipe ? 0 : s.air ? 0.23 : 0.20;
