@@ -9,6 +9,9 @@ import { missionById, nextStreakReward, owns, leaderboard } from '../systems/met
 import { APP } from '../systems/live.js';
 import { privacy } from '../systems/privacy.js';
 
+// The No ads sign (a crossed-out AD), shared by the title promo and Shop › Shards.
+const NO_ADS_ICON = '<svg class="no-ads-ico" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#fff" stroke="#14182a" stroke-width="2"/><text x="16" y="20" text-anchor="middle" font-size="11.5" font-weight="900" fill="#14182a">AD</text><circle cx="16" cy="16" r="11.2" fill="none" stroke="#ff3355" stroke-width="3"/><path d="M8.2 23.8L23.8 8.2" stroke="#ff3355" stroke-width="3" stroke-linecap="round"/></svg>';
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -156,6 +159,7 @@ export class UI {
       if (e.target === this.el.panel && this.panelName !== 'shop') this.closePanel();
     });
     document.querySelectorAll('[data-panel]').forEach((b) => press(b, () => this.openPanel(b.getAttribute('data-panel'))));
+    for (const id of ['tpNoAds', 'tpShards']) press($(id), () => this.openShards());
     const jb = this.el.jumpBtn;
     jb.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -243,7 +247,38 @@ export class UI {
     $('tStreakLabel').textContent = t('title.streak', { n: Math.max(1, p.streak) });
     $('tFlakes').textContent = p.flakes;
     this.el.navDot.classList.toggle('on', p.missions.active.some((m) => m.done));
+    this.storePromo();
     this.tickDaily();
+  }
+
+  // Title store promo (apps only, where the stores sell): No ads until it's owned, and Shards
+  // while packs are on sale. The Shop button's ribbon names whichever is still for sale.
+  storePromo() {
+    const store = this.hooks.purchases();
+    const S = CONFIG.store;
+    const on = !!(store && store.available);
+    const owns = on && !!this.profile().noAds;
+    const packs = on && S.packsOn && S.packs.length > 0;
+    $('tPromo').classList.toggle('hidden', !on || (owns && !packs));
+    $('navPromo').classList.toggle('hidden', !on || (owns && !packs));
+    if (!on) return;
+    $('tpNoAds').classList.toggle('hidden', owns);
+    if (!$('tpNoAdsIco').firstChild) $('tpNoAdsIco').innerHTML = NO_ADS_ICON;
+    $('tpShards').classList.toggle('hidden', !packs);
+    $('tpNoAdsPrice').textContent = store.price(S.noAds.id);
+    if (packs) $('tpShardsPrice').textContent = t('promo.from', { p: store.price(S.packs.reduce((a, b) => (+a.usd <= +b.usd ? a : b)).id) });
+    $('navPromo').textContent = t(owns ? 'promo.shards' : 'promo.noAds');
+    $('navPromo').classList.toggle('shards', owns);
+    // Store prices (in the player's currency) arrive once; then the tiles show them.
+    if (!this.promoPricing) {
+      this.promoPricing = true;
+      store.loadPrices().then(() => this.storePromo());
+    }
+  }
+
+  openShards() {
+    this.shopTab = 'shards';
+    this.openPanel('shop');
   }
 
   host() {
@@ -1112,8 +1147,10 @@ export class UI {
   // goes straight to the backend's auth endpoint; nothing here keeps it.
   // The Shop's tab row; the Shards tab (real-money packs and No ads) only in the apps.
   shopTabs(type) {
-    const tab = (id, key) => `<button data-tab="${id}" class="${type === id ? 'on' : ''}">${esc(t(key))}</button>`;
-    return `<div class="tabs">${tab('rider', 'shop.riders')}${tab('board', 'shop.boards')}${tab('trail', 'shop.trails')}${this.hooks.purchases().available ? tab('shards', 'shop.shards') : ''}</div>`;
+    const tab = (id, key, extra = '') => `<button data-tab="${id}" class="${type === id ? 'on' : ''}">${esc(t(key))}${extra}</button>`;
+    // The Shards tab carries a ribbon like the title's Shop button (DECISIONS 98): No ads until it's owned, then Hot.
+    const ribbon = `<b class="nav-promo tab-promo${this.profile().noAds ? ' shards' : ''}" aria-hidden="true">${esc(t(this.profile().noAds ? 'promo.hot' : 'promo.noAds'))}</b>`;
+    return `<div class="tabs">${tab('rider', 'shop.riders')}${tab('board', 'shop.boards')}${tab('trail', 'shop.trails')}${this.hooks.purchases().available ? tab('shards', 'shop.shards', ribbon) : ''}</div>`;
   }
 
   bindShopTabs(body) {
@@ -1143,7 +1180,7 @@ export class UI {
           S.packs.map((it) => `<button type="button" class="item gem" data-store="${it.id}"><span class="swatch"><span class="pack-ico">💎</span></span><strong>${it.shards.toLocaleString()}</strong><small>${esc(store.price(it.id))}</small></button>`).join('') +
           `</div>`
         : '') +
-      `<div class="row no-ads"><div class="ico">🚫</div><div class="grow"><h3>${esc(t('store.noAds'))}</h3><p>${esc(t('store.noAdsText'))}</p></div><div class="no-ads-btns"><button class="btn restore" id="storeRestore">${esc(t('store.restore'))}</button>${noAds}</div></div>` +
+      `<div class="row no-ads"><div class="ico">${NO_ADS_ICON}</div><div class="grow"><h3>${esc(t('store.noAds'))}</h3><p>${esc(t('store.noAdsText'))}</p></div><div class="no-ads-btns"><button class="btn restore" id="storeRestore">${esc(t('store.restore'))}</button>${noAds}</div></div>` +
       `<p class="note">${esc(t('store.note'))}</p>`;
     this.bindShopTabs(body);
     body.querySelectorAll('[data-store]').forEach((b) => press(b, () => this.hooks.storeBuy(b.getAttribute('data-store'))));
@@ -1168,15 +1205,33 @@ export class UI {
       press($('acctOut'), () => this.hooks.signOut().then(() => this.renderPanel()));
       return;
     }
+    // Zero Chill sign-in first (zerochill.com in the phone's browser), the email form under it (owner, 2026-12-03).
+    // The button wears zerochill.com's style, not the game's, as in every Zero Chill game.
+    const sso = live.sso ? `<button class="zc-sso" id="acctSso"><img src="assets/brand/zero-chill-logo.webp" alt=""><span>${esc(t('acct.sso'))}</span></button><p id="acctSsoErr" role="alert" class="note err"></p><p class="acct-or"><span>${esc(t('acct.or'))}</span></p>` : '';
     body.innerHTML =
       warn +
+      sso +
       `<form id="acctForm" class="acct-form" autocomplete="on">` +
       `<label>${esc(t('acct.email'))}<input id="acctEmail" type="email" autocomplete="username" required></label>` +
       `<label>${esc(t('acct.password'))}<input id="acctPass" type="password" autocomplete="current-password" required></label>` +
       `<p id="acctErr" role="alert" class="note err"></p>` +
-      `<button class="btn primary" type="submit" id="acctGo">${esc(t('acct.signIn'))}</button></form>` +
+      `<button class="btn${live.sso ? '' : ' primary'}" type="submit" id="acctGo">${esc(t('acct.signIn'))}</button></form>` +
       join;
     if ($('acctJoin')) $('acctJoin').addEventListener('pointerdown', (e) => e.stopPropagation());
+    if ($('acctSso'))
+      press($('acctSso'), () => {
+        $('acctSsoErr').textContent = '';
+        this.hooks
+          .signInSso()
+          .then(() => {
+            this.hooks.tap('select');
+            this.closePanel(true);
+          })
+          .catch((err) => {
+            if (err.code === 'cancelled' || !$('acctSsoErr')) return;
+            $('acctSsoErr').textContent = err.code === 'denied' ? t('acct.ssoDenied') : t('acct.failed', { r: err.message });
+          });
+      });
     const form = $('acctForm');
     form.querySelectorAll('input').forEach((i) => i.addEventListener('pointerdown', (e) => e.stopPropagation()));
     form.addEventListener('submit', (e) => {

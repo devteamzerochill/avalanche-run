@@ -169,7 +169,8 @@ class Game {
         if (this.host.live && !this.host.live.session) this.ui.openPanel('account');
         else if (this.attempt) this.ui.busy('save', t('busy.save')), this.host.retry(this.attempt.id);
       },
-      signIn: (email, password) => (this.ui.busy('account', t('busy.signin')), this.host.live.signIn(email, password).finally(() => this.ui.done('account'))),
+      signIn: (email, password) => (this.ui.busy('account', t('busy.signin')), this.host.live.signIn(email, password).then(() => this.welcome()).finally(() => this.ui.done('account'))),
+      signInSso: () => (this.ui.busy('account', t('busy.sso')), this.host.live.signInSso().then(() => this.welcome()).finally(() => this.ui.done('account'))),
       signOut: () => (this.ui.busy('account', t('busy.signout')), this.host.live.signOut().finally(() => this.ui.done('account'))),
       refreshOnline: () => this.host.refresh(),
       tap: (name) => {
@@ -1797,6 +1798,14 @@ class Game {
     this.readOwned(live);
   }
 
+  // "Welcome, <name>" once signed in, in every Zero Chill game (owner, 2026-12-03).
+  welcome() {
+    this.host.live
+      .playerName()
+      .then((n) => n && this.ui.toast(t('acct.welcome', { n })))
+      .catch(() => {});
+  }
+
   // Ownership comes only from the backend. If it can't be read, ads stay off
   // (the backend team's rule) until a later read succeeds.
   readOwned(live) {
@@ -1806,6 +1815,7 @@ class Game {
         this.ads.noAds = this.ownsNoAds;
         if (this.profile) this.profile.noAds = this.ownsNoAds;
         if (this.ui.panelName === 'shop') this.ui.renderPanel();
+        if (this.state === 'title') this.ui.storePromo();
       },
       (e) => console.warn('purchases owned:', e && e.message)
     );

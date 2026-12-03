@@ -14,6 +14,9 @@ export const CONFIG = {
     url: 'https://llnwrhbftwtgkzpvsbwj.supabase.co',
     anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxsbndyaGJmdHd0Z2t6cHZzYndqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2NTQwNTMsImV4cCI6MjEwMDIzMDA1M30.hORRWT3nwtRtSrmk_qu8pTg2g3pBBQAXZGbZxFkGj4Q',
     profile: true, // live since migration 0313 (2026-11-24)
+    // Zero Chill sign-in in the phone's browser (OAuth 2.1 + PKCE, public client; docs/sign-in.md).
+    // The client id and app link come from the backend team's handoff (2026-12-02).
+    sso: { clientId: '2bc24b90-dad8-4222-8363-c4ba64b709e7', redirect: 'avalancherun://auth/callback' },
   },
   // Endurance race (docs/endurance-race.md), opt-in with ?race. The race server
   // replays every rider with these same settings; it sends its own values with
