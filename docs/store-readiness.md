@@ -35,7 +35,7 @@ Checked 2026-11-26 against Capacitor 8, LevelPlay 9.8.0 and Bramble Bay's own au
 | ✅ | SKAdNetwork IDs | LevelPlay and Unity Ads ids in Info.plist (docs/ads.md). |
 | ✅ | iOS plugin compiled | `AdsPlugin.swift` builds against LevelPlay 9.8.0 and runs on a real iPhone (2026-12-02, PR #59); ATT and LevelPlay start-up verified. |
 | ⚠️ | Build toolchain | Uploads must be built with Xcode 26+ / iOS 26 SDK, on the Mac. Min iOS 15.0. |
-| ⚠️ | Team ID and signing | Bundle id `com.zerochill.avalancherun` is set. The owner signs with the **Rearden Metals Pte Ltd** team (`6N78R4S3NH`, 2026-12-02); the owner's iPhone is registered on it. Debug builds pass the team on the command line; it isn't saved in the project yet, and the archive for App Store upload still has to be made. |
+| ⚠️ | Team ID and signing | Bundle id `com.zerochill.avalancherun` is set. The owner signs with the **Rearden Metals Pte Ltd** team (`6N78R4S3NH`, 2026-12-02); the owner's iPhone is registered on it. The team is saved in the project for Debug and Release (2026-12-03; a Release build for a generic iPhone signed as `6N78R4S3NH` without passing it). Still to make: the archive for App Store upload. |
 | ⚠️ | `NSAllowsArbitraryLoads` | LevelPlay's docs ask for it; App Review may ask why. Answer: required by the ad SDK. |
 | ⚠️ | App Store Connect | Privacy labels (match the policy and the ad SDKs: identifiers, usage data, coarse location; used for tracking when ATT is allowed), age-rating questionnaire, privacy policy URL, support URL, screenshots (6.9" iPhone; 13" iPad if iPad stays on). |
 

@@ -321,6 +321,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 6N78R4S3NH;
 				INFOPLIST_FILE = App/Info.plist;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
@@ -347,6 +348,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 6N78R4S3NH;
 				INFOPLIST_FILE = App/Info.plist;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
