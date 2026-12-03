@@ -24,7 +24,7 @@ Native setup: the `avalancherun://auth/callback` intent filter on `MainActivity`
 
 ## The button wears zerochill.com's style
 
-Like every Zero Chill game, the sign-in button follows the website, not the game (owner, 2026-12-03): the site's primary button (orange `#f06000`, near-black `#060403` text in Orbitron capitals, 6px corners, an orange glow) with the Zero Chill fox badge. The files are in `assets/brand/` (the logo shrunk from zerochill.com's, and Orbitron under the SIL Open Font License, `Orbitron-OFL.txt`); the `@font-face` sits in `index.html` so its path works in every build.
+Like every Zero Chill game, the sign-in button follows the website, not the game (owner, 2026-12-03): the site's primary button (orange `#f06000`, near-black `#060403` text in Orbitron capitals, 6px corners, an orange glow) with the Zero Chill fox badge, kept slim (about 40px tall on a phone: a 30px badge, 5px padding). After any sign-in the game says "Welcome, [name]" with the player's zerochill.com display name, then username, then the start of their email (`playerName()`, from `profiles`). The files are in `assets/brand/` (the logo shrunk from zerochill.com's, and Orbitron under the SIL Open Font License, `Orbitron-OFL.txt`); the `@font-face` sits in `index.html` so its path works in every build.
 
 ## Verified
 

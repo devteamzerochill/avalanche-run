@@ -195,6 +195,15 @@ export class LiveBackend {
     else w.resolve();
   }
 
+  // The name players know them by on zerochill.com, for the welcome after signing in.
+  async playerName() {
+    const u = this.session && this.session.user;
+    if (!u) return '';
+    const rows = await this.call('GET', '/rest/v1/profiles?select=display_name,username&id=eq.' + u.id, null, true).catch(() => null);
+    const r = Array.isArray(rows) ? rows[0] : null;
+    return (r && (r.display_name || r.username)) || (u.email || '').split('@')[0];
+  }
+
   async signIn(email, password) {
     this.saveSession(await this.auth('password', { email, password }));
     this.pushAll();
