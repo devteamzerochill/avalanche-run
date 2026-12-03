@@ -180,3 +180,20 @@ Built and tested on this PC with the local Supabase and test Shards. Nothing is 
 - A hidden tab stops sending inputs and is dropped after 3 s (as agreed: a drop is a death).
 - A bot written from scratch (not the game's own) is not detected; the check only catches riders who follow the shipped bot.
 - A bot win in a race shorter than about 10 s of steering is not judged (too little to tell). From 2026-11-24 a short win (fewer than 5 jumps) is judged on steering away from the centre line instead of jump timing; two real short-ish wins by the owner (24 s and 45 s) passed with a wide margin. That is still only three human rides in all, from one person; a player who rarely jumps has not been measured.
+
+## Bot review (DECISIONS 108)
+
+The race server scores how human every race winner's and every checked solo run's inputs look and stores it in `avalanche_ride_signals` (migration `20261204000000_ride_signals`; one row per ride, flagged or not). Nothing is voided or held: a flagged row asks a person to look (`reviewed` takes their note).
+
+Signs (`server/humanity.mjs`, replayed in the game's own Sim):
+
+| Metric | Meaning | Flags when |
+|---|---|---|
+| `leadSd` | spread of jump timing before logs and ridges (s) | under 0.012 s over 8+ jumps |
+| `edgeSd` | spread of near-miss clearances (m) | under 0.02 m over 15+ near misses |
+| `maxHoldS` | longest exact off-centre steering hold (s) | over 20 s |
+| `changesPerSec`, `distinctTx` | input changes a second; steering positions used | stored only (keyboard players also steer in a few positions) |
+
+Calibration (2026-12-04, 3-minute rides on the race slope): the shipped Bot (20 seeds) jump spread 0.048-0.091 s, clearance spread 0.11-0.27 m, longest hold 4.8-8.7 s, 1.2-1.5 changes/s, 33-43 positions; the HumanBot (20) 0.036-0.163 s, 0.11-0.41 m, 0.4-1 s, 37-41 changes/s, 739-1217 positions; neither flagged. A home-made bot that steers with its own code and jumps 0.3 s before every log: jump spread 0.004-0.006 s, flagged on 10 of 10 mountains, while the shipped-bot check passed all 10. No human rides were recorded, so the thresholds start this loose; set them from the stored scores after a week or two of play.
+
+Reading it: `select created_at, kind, user_id, race_id, reasons, metrics from avalanche_ride_signals where flagged order by created_at desc;`
