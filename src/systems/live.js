@@ -94,6 +94,7 @@ export class LiveBackend {
     this.session = this.loadSession();
     this.runs = new Map(); // attempt -> server run id
     this.startSeq = 0;
+    this.sending = new Set(); // keys of scores being sent right now
     this.sso = APP && target.sso && plugins().Browser && plugins().App ? target.sso : null;
     if (this.sso) this.listenSso();
     // Back online, or back in the app: send what's waiting.
@@ -375,9 +376,16 @@ export class LiveBackend {
     // submit_avalanche_run reads them from p_stats.distance and has no p_metres.
     if (this.profileApi) args.p_stats = m.stats || {};
     else if (m.stats && Number.isFinite(m.stats.distance)) args.p_metres = Math.max(0, Math.floor(m.stats.distance));
+    // Written to the phone before the first try, so closing the game while it saves (even
+    // before "no connection" shows) can't lose it; removed once the server has answered.
+    const kept = this.queueUnsent(m.attempt, args);
+    this.sending.add(args.p_key);
     const res = await this.sendRun(args);
-    // Couldn't reach the server at all: keep it on the phone and send it once back online.
-    const queued = res.status === 'failed' && res.retryable && this.queueUnsent(m.attempt, args);
+    this.sending.delete(args.p_key);
+    // Never reached the server, or the session lapsed: it stays and goes out later.
+    const keep = (res.status === 'failed' && res.retryable) || res.status === 'signin';
+    if (kept && !keep) this.dropUnsent(args.p_key);
+    const queued = kept && keep && res.status !== 'signin';
     this.send({ type: 'submit_result', attempt: m.attempt, status: res.status, reason: res.reason, result: res.result, queued });
     this.pushAll();
   }
@@ -430,6 +438,10 @@ export class LiveBackend {
     } catch (err) {}
   }
 
+  dropUnsent(key) {
+    this.saveUnsent(this.loadUnsent().filter((x) => x.args.p_key !== key));
+  }
+
   queueUnsent(attempt, args) {
     const user = this.session && this.session.user && this.session.user.id;
     if (!user) return false;
@@ -444,9 +456,10 @@ export class LiveBackend {
   async flushUnsent() {
     if (this.flushing || !this.session || !this.session.user) return;
     const today = utcDateKey();
-    let q = this.loadUnsent().filter((x) => x.day === today);
+    const q = this.loadUnsent().filter((x) => x.day === today);
     this.saveUnsent(q);
-    const mine = q.filter((x) => x.user === this.session.user.id);
+    // Not one a run still on screen is sending right now: that send settles it.
+    const mine = q.filter((x) => x.user === this.session.user.id && !this.sending.has(x.args.p_key));
     if (!mine.length) return;
     this.flushing = true;
     let saved = 0;
@@ -455,8 +468,7 @@ export class LiveBackend {
         const res = await this.sendRun(x.args);
         if (res.status === 'failed' && res.retryable) break;
         if (res.status === 'signin') break;
-        q = q.filter((y) => y !== x);
-        this.saveUnsent(q);
+        this.dropUnsent(x.args.p_key); // read afresh: a new run may have been kept meanwhile
         if (res.status === 'counted' || res.status === 'duplicate') saved++;
         // The run may still be on screen: let it show its real result.
         this.send({ type: 'submit_result', attempt: x.attempt, status: res.status, reason: res.reason, result: res.result });
