@@ -1205,15 +1205,33 @@ export class UI {
       press($('acctOut'), () => this.hooks.signOut().then(() => this.renderPanel()));
       return;
     }
+    // Zero Chill sign-in first (zerochill.com in the phone's browser), the email form under it (owner, 2026-12-03).
+    // The button wears zerochill.com's style, not the game's, as in every Zero Chill game.
+    const sso = live.sso ? `<button class="zc-sso" id="acctSso"><img src="assets/brand/zero-chill-logo.webp" alt=""><span>${esc(t('acct.sso'))}</span></button><p id="acctSsoErr" role="alert" class="note err"></p><p class="acct-or"><span>${esc(t('acct.or'))}</span></p>` : '';
     body.innerHTML =
       warn +
+      sso +
       `<form id="acctForm" class="acct-form" autocomplete="on">` +
       `<label>${esc(t('acct.email'))}<input id="acctEmail" type="email" autocomplete="username" required></label>` +
       `<label>${esc(t('acct.password'))}<input id="acctPass" type="password" autocomplete="current-password" required></label>` +
       `<p id="acctErr" role="alert" class="note err"></p>` +
-      `<button class="btn primary" type="submit" id="acctGo">${esc(t('acct.signIn'))}</button></form>` +
+      `<button class="btn${live.sso ? '' : ' primary'}" type="submit" id="acctGo">${esc(t('acct.signIn'))}</button></form>` +
       join;
     if ($('acctJoin')) $('acctJoin').addEventListener('pointerdown', (e) => e.stopPropagation());
+    if ($('acctSso'))
+      press($('acctSso'), () => {
+        $('acctSsoErr').textContent = '';
+        this.hooks
+          .signInSso()
+          .then(() => {
+            this.hooks.tap('select');
+            this.closePanel(true);
+          })
+          .catch((err) => {
+            if (err.code === 'cancelled' || !$('acctSsoErr')) return;
+            $('acctSsoErr').textContent = err.code === 'denied' ? t('acct.ssoDenied') : t('acct.failed', { r: err.message });
+          });
+      });
     const form = $('acctForm');
     form.querySelectorAll('input').forEach((i) => i.addEventListener('pointerdown', (e) => e.stopPropagation()));
     form.addEventListener('submit', (e) => {

@@ -1118,3 +1118,14 @@ body.reduced .tp-card,body.reduced .nav-promo{animation:none}
 #panel.shop .try-bar{padding:8px 8px 8px 14px}
 .tab-promo{top:-10px;right:-6px;font-size:calc(8px*var(--s))}
 @media (max-height:540px){#panel.shop .card{max-height:80%}#panel.shop .card-body{gap:8px;padding:8px 16px 12px}#panel.shop .swatch{height:38px}}
+
+/* Account: Zero Chill sign-in above the email form, split by an "or" line. */
+/* Zero Chill sign-in wears zerochill.com's own style (its primary button: orange, dark
+   Orbitron capitals, 6px corners, orange glow) with the fox badge, not the game's look. */
+.zc-sso{display:flex;align-items:center;gap:12px;width:100%;padding:5px 14px 5px 5px;border-radius:6px;background:#f06000;color:#060403;font-family:'Orbitron','Space Grotesk',system-ui,sans-serif;font-weight:700;font-style:normal;font-size:calc(13px*var(--s));line-height:1.2;letter-spacing:.7px;text-transform:uppercase;text-shadow:none;-webkit-text-stroke:0;box-shadow:0 0 30px rgba(240,96,0,.55)}
+.zc-sso img{flex:none;width:calc(30px*var(--s));height:calc(30px*var(--s));border-radius:4px}
+.zc-sso span{flex:1;text-align:center}
+.zc-sso:active{background:#d95700}
+.acct-or{display:flex;align-items:center;gap:10px;margin:2px 0;font-size:calc(12px*var(--s));opacity:.7}
+.acct-or::before,.acct-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.25)}
+#acctSsoErr:empty{display:none}
