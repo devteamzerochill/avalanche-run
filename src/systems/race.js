@@ -95,8 +95,8 @@ export class RaceClient {
     this.emit('status');
   }
 
-  // Lost the server (restart, network): keep trying, slower each time. A drop
-  // during a race still counts as out; this only gets the player back in the lobby.
+  // Lost the server for good (restart, or a drop that didn't reconnect in time): keep
+  // trying, slower each time. This only gets the player back in the lobby.
   retry() {
     // Refused sign-ins don't fix themselves; the player signs in again.
     if (!this.wanted || /signed in elsewhere|signed out|sign in to race/.test(this.error)) return;
@@ -187,6 +187,12 @@ export class RaceClient {
       this.results = m;
       this.emit('results', m);
     });
+    // A dropped connection: Colyseus reconnects by itself while the server holds the seat
+    // (status stays online; the lobby and race stay open). 'resume' says where the server's
+    // replay of this rider is, so lost inputs can be sent again.
+    room.onDrop(() => this.room === room && this.emit('drop'));
+    room.onReconnect(() => this.room === room && this.emit('back'));
+    room.onMessage('resume', (m) => this.emit('resume', m));
     room.onLeave((code) => {
       if (this.room !== room) return; // a room we left on purpose
       this.room = null;

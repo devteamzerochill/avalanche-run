@@ -17,6 +17,10 @@ import { judgeRide } from './scripted.mjs';
 
 const TICKS_PER_S = 60;
 const W = CONFIG.lane.halfWidth;
+// A dropped connection keeps its seat this long: Colyseus reconnects by itself. During a
+// race the 3 s input grace (dropTicks) still decides who is out; in the lobby a rider who
+// doesn't come back is refunded at the lock instead of losing the fee without riding.
+const RECONNECT_SECONDS = 20;
 
 export class EnduranceRoom extends Room {
   maxClients = 500;
@@ -51,6 +55,8 @@ export class EnduranceRoom extends Room {
     this.onMessage('rematch', (client) => client.send('rematch', this.lastRace || { race: null }));
     this.lastRace = null;
 
+    // Races left by a process that is gone (a restart or redeploy) can't finish: refund them now.
+    this.queue(() => this.closeStale(Date.now(), true));
     this.queue(() => this.openNext(Date.now()));
     this.clock.setInterval(() => this.loop(), 100);
   }
@@ -70,9 +76,34 @@ export class EnduranceRoom extends Room {
     const u = client.auth;
     // One connection per player: a second tab takes over.
     const old = this.users.get(u.id);
-    if (old && old !== client) old.leave(4000, 'signed in elsewhere');
+    if (old && old !== client) {
+      try {
+        old.leave(4000, 'signed in elsewhere');
+      } catch (err) {
+        /* a dropped connection waiting to reconnect: nothing to close */
+      }
+    }
     this.users.set(u.id, client);
     client.send('hello', { serverNow: Date.now(), you: { name: nameOf(u) }, next: this.nextInfo(u.id), race: this.raceInfo(u.id), cycleMs: this.cycleMs });
+    this.queue(() => this.sendBalance(client));
+  }
+
+  // Dropped without leaving (network change, a phone call): keep the seat while it reconnects.
+  onDrop(client) {
+    const u = client.auth;
+    if (!u || this.users.get(u.id) !== client) return;
+    this.log('drop', nameOf(u));
+    this.allowReconnection(client, RECONNECT_SECONDS);
+  }
+
+  onReconnect(client) {
+    const u = client.auth;
+    this.users.set(u.id, client);
+    this.log('back', nameOf(u));
+    client.send('next', this.nextInfo(u.id));
+    // Still riding: say where the server's replay is, so the phone resends what was lost.
+    const x = this.race && !this.race.done && this.race.riders.get(u.id);
+    if (x && x.alive && this.race.goAt) client.send('resume', { race: this.race.id, tick: x.sim.tick });
     this.queue(() => this.sendBalance(client));
   }
 
@@ -87,6 +118,7 @@ export class EnduranceRoom extends Room {
 
   async sendBalance(client) {
     const b = await this.db.rpc('race_balance', { p_user: client.auth.id });
+    if (b && Number.isInteger(b.min_riders)) this.minRiders = b.min_riders; // the race settings' minimum
     client.send('balance', b);
   }
 
@@ -108,13 +140,14 @@ export class EnduranceRoom extends Room {
   // with any fees still held. Races end inside their cycle, so one whose start
   // is two cycles past is stale: cancel it, which refunds every fee. The margin
   // also spares the race of an old process still running beside a new one.
-  async closeStale(now) {
+  // At start-up (all) every race in the ledger belongs to a process that is gone, so none waits.
+  async closeStale(now, all) {
     const rows = await this.db.unclosedRaces();
     for (const row of rows) {
       if ((this.next && row.id === this.next.id) || (this.race && row.id === this.race.id)) continue;
       const fromId = /^r([0-9a-z]+)-/.exec(row.id);
       const startAt = fromId ? parseInt(fromId[1], 36) : Date.parse(row.created_at) + this.cycleMs;
-      if (!(startAt + 2 * this.cycleMs < now)) continue;
+      if (!all && !(startAt + 2 * this.cycleMs < now)) continue;
       const res = await this.db.rpc('race_cancel', { p_race: row.id });
       this.log('stale race cancelled', row.id, (res && res.refunded) || 0, 'refunded');
     }
@@ -230,9 +263,17 @@ export class EnduranceRoom extends Room {
     // A race still running when the next one starts is cut short (the ramp
     // should make this impossible); the riders left are ranked by distance.
     if (this.race && !this.race.done) await this.finish(this.race, true);
+    // Riders who aren't connected at the lock (the app closed, the connection never came
+    // back) would ride nothing and lose the fee: withdraw and refund them while check-in is open.
+    for (const id of [...n.entries]) {
+      if (this.users.has(id)) continue;
+      const res = await this.db.rpc('race_withdraw', { p_race: n.id, p_user: id }).catch((err) => ({ ok: false, reason: err.message }));
+      if (res && res.ok) n.entries.delete(id);
+      this.log('no-show', id, res && res.ok ? 'refunded' : 'kept: ' + (res && res.reason));
+    }
     const started = await this.db.rpc('race_start', { p_race: n.id });
     const ids = started.ok ? started.riders : [];
-    const min = 2;
+    const min = this.minRiders || 2;
     await this.openNext(now);
     if (ids.length < min) {
       const res = await this.db.rpc('race_cancel', { p_race: n.id });
@@ -283,12 +324,30 @@ export class EnduranceRoom extends Room {
     if (!r || !r.goAt || r.done || !m || m.race !== r.id) return;
     const x = r.riders.get(client.auth.id);
     if (!x || !x.alive) return;
-    if (!Array.isArray(m.runs) || m.from !== x.sim.tick) return this.out(x, 'out of sync');
-    let total = 0;
+    if (!Array.isArray(m.runs) || !Number.isInteger(m.from) || m.from < 0) return this.out(x, 'bad input');
     for (const run of m.runs) {
       if (!Array.isArray(run) || !Number.isInteger(run[0]) || run[0] < 1 || run[0] > 600 || typeof run[1] !== 'number' || !Number.isInteger(run[2]) || run[2] < 0 || run[2] > 3) return this.out(x, 'bad input');
-      total += run[0];
     }
+    // After a reconnect, batches can arrive with a gap (lost in the drop) or overlap (resent).
+    // A gap asks the phone to resend from the replay's tick; an overlap skips what's applied.
+    if (m.from > x.sim.tick) {
+      const now = Date.now();
+      if (now - (x.resumeAt || 0) > 500) {
+        x.resumeAt = now;
+        client.send('resume', { race: r.id, tick: x.sim.tick });
+      }
+      return;
+    }
+    let skip = x.sim.tick - m.from;
+    const fresh = [];
+    for (const run of m.runs) {
+      const use = run[0] - Math.min(skip, run[0]);
+      skip -= run[0] - use;
+      if (use > 0) fresh.push([use, run[1], run[2]]);
+    }
+    m.runs = fresh;
+    let total = 0;
+    for (const run of m.runs) total += run[0];
     // Inputs for ticks that have not happened yet mean a sped-up client.
     const expected = Math.floor(((Date.now() - r.goAt) / 1000) * TICKS_PER_S);
     if (x.sim.tick + total > expected + this.leadTicks) return this.out(x, 'ahead of time');
