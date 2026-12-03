@@ -1084,13 +1084,14 @@ body.reduced #app :is(.card,.card-body>*,.end-head h2,.end-btns .btn,.nav,.tag,.
 
 /* Store promo on the title (apps only): two tiles just under the logo on the right and a
    ribbon on the Shop button. They move only by transform, so iOS never repaints them. */
-#title .t-promo{position:absolute;right:calc(env(safe-area-inset-right,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 7% + min(calc(90*var(--vw)),calc(430px*var(--s)))*.53 + 6px);display:flex;flex-direction:column;gap:calc(6px*var(--s));z-index:2;animation:rise .5s .3s both}
-.tp-card{width:calc(84px*var(--s));padding:calc(4px*var(--s)) 5px calc(4px*var(--s));border-radius:14px;border:2px solid #fff;box-shadow:0 4px 0 rgba(20,24,42,.55);color:#fff;display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1;will-change:transform;animation:tpbob 2.8s ease-in-out infinite}
-.tp-card i{font-style:normal;font-size:calc(17px*var(--s))}
-.tp-card b{font-size:calc(12px*var(--s));font-weight:900;font-style:italic;letter-spacing:.3px;text-shadow:0 2px 0 rgba(20,24,42,.45);white-space:nowrap}
-.tp-card small{font-size:calc(11px*var(--s));font-weight:800;white-space:nowrap}
-.tp-noads{background:linear-gradient(#ff5d7a,#d81e4a)}
-.tp-shards{background:linear-gradient(#9b7bff,#5a34d6);animation-delay:-1.4s}
+#title .t-promo{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 7% + min(calc(90*var(--vw)),calc(430px*var(--s)))*.53 + 6px);display:flex;flex-direction:column;align-items:center;gap:calc(8px*var(--s));z-index:2;animation:rise .5s .3s both}
+.tp-card{display:flex;flex-direction:column;align-items:center;gap:0;padding:0;background:none;border:0;color:#fff;line-height:1.1;will-change:transform;animation:tpbob 2.8s ease-in-out infinite}
+.tp-card i{font-style:normal;font-size:calc(28px*var(--s));line-height:1;filter:drop-shadow(0 3px 0 rgba(20,24,42,.55))}
+.tp-card b{margin-top:calc(-3px*var(--s));padding:1px calc(7px*var(--s));border-radius:999px;border:1.5px solid #fff;font-size:calc(10px*var(--s));font-weight:900;font-style:italic;letter-spacing:.3px;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5)}
+.tp-card small{margin-top:2px;font-size:calc(10px*var(--s));font-weight:900;white-space:nowrap;-webkit-text-stroke:calc(3px*var(--s)) var(--ink);paint-order:stroke fill}
+.tp-noads b{background:#ff3355}
+.tp-shards b{background:#7c5cff}
+.tp-shards{animation-delay:-1.4s}
 @keyframes tpbob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(calc(-4px*var(--s))) rotate(2deg)}}
 .nav-promo{position:absolute;top:-9px;right:-8px;padding:2px 5px;border-radius:6px;background:#ff3355;border:1.5px solid #fff;color:#fff;font-size:calc(8.5px*var(--s));font-weight:900;font-style:italic;line-height:1.2;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5);transform:rotate(12deg);will-change:transform;animation:npwiggle 2.6s ease-in-out infinite}
 .nav-promo.shards{background:#7c5cff}

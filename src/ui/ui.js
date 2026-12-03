@@ -155,7 +155,13 @@ export class UI {
       // In the shop the space above the panel spins the fox; ✕ closes it.
       if (e.target === this.el.panel && this.panelName !== 'shop') this.closePanel();
     });
-    document.querySelectorAll('[data-panel]').forEach((b) => press(b, () => this.openPanel(b.getAttribute('data-panel'))));
+    document.querySelectorAll('[data-panel]').forEach((b) =>
+      press(b, () => {
+        // While the Shop ribbon advertises No ads or Shards, the Shop opens where they're sold (owner, 2026-12-03).
+        if (b.getAttribute('data-panel') === 'shop' && !$('navPromo').classList.contains('hidden')) this.shopTab = 'shards';
+        this.openPanel(b.getAttribute('data-panel'));
+      })
+    );
     for (const id of ['tpNoAds', 'tpShards']) press($(id), () => this.openShards());
     const jb = this.el.jumpBtn;
     jb.addEventListener('pointerdown', (e) => {
