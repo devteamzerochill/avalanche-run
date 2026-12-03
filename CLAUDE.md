@@ -1,6 +1,6 @@
 # Avalanche Run: working notes
 
-A mobile-first arcade snowboard runner (three.js r160, vendored) rebuilt from a minified playable-ad prototype. You ride as the **Zero Chill fox** (the owner's company mascot) and outrun an avalanche down a seeded daily mountain. The owner directs the look and feel; read `DECISIONS.md` (99 numbered entries) before changing anything. It records why each choice was made.
+A mobile-first arcade snowboard runner (three.js r160, vendored) rebuilt from a minified playable-ad prototype. You ride as the **Zero Chill fox** (the owner's company mascot) and outrun an avalanche down a seeded daily mountain. The owner directs the look and feel; read [DECISIONS.md](DECISIONS.md) before changing anything. Entries 101–105 cover the final art, rider materials and tail motion.
 
 ## Commands
 
@@ -44,6 +44,13 @@ Redeploys cost nothing extra: Colyseus Cloud bills per server plan per month (ch
   - `mobile/android/keystore.properties` and the keystore (the owner's);
   - for `/build-apps`: `npm install` in `mobile/`, the Android SDK and JDK 21 (see the skill's Windows notes).
 
+To regenerate the shipped models, extract the artist's two ZIPs and run these commands on macOS. Keep the environment's base maps beside `AREnvironment.fbx`.
+
+```sh
+node tools/fox-model.mjs /path/to/AR_Fox.fbx
+node tools/scene-models.mjs /path/to/AR_Snowboard.fbx /path/to/AREnvironment.fbx
+```
+
 Build outputs in `dist/`:
 - `web/`: multi-file web build.
 - `app/`: the web build for the phone apps (`window.__APP`: live sign-in first, Cloud races, a lasting session; DECISIONS 75); `mobile/` packages it.
@@ -78,7 +85,7 @@ The game is published at https://claude.ai/artifact/JnTQMKbipLCs5inWNdTe4D (vers
 ## Architecture in one breath
 
 - `src/core/`: deterministic sim (fixed 60 Hz, only + − × ÷ √, seed + inputs → replay). `course.js` plans a safe line first. `bot.js` has the test `Bot` and the `HumanBot` (reaction delay, spring finger, lazy carves, air tricks, `distracted`). Bump `CONFIG.version` if sim rules change. For drawing, `main.js` carries the rider forward by the part of a tick not yet simulated (`this.lead`); anything else drawn relative to `sim.dist` (ghosts, race riders) must add its own speed × `lead`, or it shakes against the rider.
-- `src/render/`: toon materials + inverted-hull ink outlines, GPU terrain, avalanche lobe, particles. `rider.js` is the IK rig (fixed parts merged per joint by `bake()`; re-bake after changing them); `fox.js` is the sculpted head, ears and fur texture.
+- `src/render/`: toon materials + inverted-hull ink outlines, GPU terrain, avalanche lobe, particles. `rider.js` solves the board and riding poses; `fox.js` turns the artist's skinned fox bones to the IK targets. `props.js` instances full pine meshes on the piste and along its inner verge. The outer scenery uses four intersecting planes textured from four views of the artist’s tree. Choose the tree representation by its position across the slope so it stays consistent as the rider approaches (DECISIONS 102).
 - `src/systems/`: audio (samples + synth SFX + procedural chiptune), save, meta, input, i18n (en/es/zh), perf, record, host (zerochill.com bridge).
 - `src/ui/`: DOM HUD and menus, `style.css`, `frame.js` (portrait frame: fixed 450×800 layout scaled to fit on screens wider than 9:16).
 
@@ -88,11 +95,11 @@ The game is published at https://claude.ai/artifact/JnTQMKbipLCs5inWNdTe4D (vers
 - The avalanche is a wall/lobe of snow, never a monster. It sits close behind the rider and is narrow (about 40 m), not screen-wide.
 - Ink strokes are light (about 0.42× of the first pass).
 - UI theme: **Glacier** is the default, with coral danger accents; **Arcade** must stay selectable. The scrolling stripe and dot patterns must loop seamlessly, and must animate in Safari (no `var()` inside `@keyframes`).
-- Feedback callouts (near miss, grab, …) go in a side feed, never over the path ahead. Coins are toned down, not glaring.
+- Feedback callouts (near miss, grab, …) go in a side feed, never over the path ahead. Coins should read as gold from both sides as they spin. Keep the embossed face visible in shadow with a warm highlight (DECISIONS 102).
 - The rear-view mirror shows only occasionally (every 12 s, when danger > 50 %, after a stumble).
 - Deaths end with the avalanche burying the rider.
 - Announcer voice is off for now (`CONFIG.announcer = false`); the code stays.
-- The fox: Zero Chill mascot colours, black hoodie with the chest print, blue-ringed headphones, big **all-black snowboard goggles covering the top half of the face** (eyes hidden; `GOGGLES_DOWN` in `rider.js`). Looks downhill while riding; faces the camera only on menus.
+- The fox wears the artist's full snowboard outfit (DECISIONS 101), including goggles and headphones. Medium and High give solid riders a light navy outline that follows the skinned mesh. Low darkens the fox’s grazing edges in its existing material and skips the hull draw. The fox looks downhill while riding and faces the camera on menus. Galaxy and Gold each have independent rider and board rings (DECISIONS 102). Their jacket finishes, the fox’s snow lighting, the slower riding tail and Galaxy’s star-flecked fur are in DECISIONS 103–105.
 - The web player is locked to portrait so the UI is identical on every screen.
 - Board spray comes off the tail of the board at any frame rate.
 - Menus and panels use the game's heavy italic display type for headings and numbers. Every striped (primary) button uses the Play button's lettering: heavy italic, all caps, wide letter spacing.

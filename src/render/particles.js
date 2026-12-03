@@ -284,7 +284,6 @@ export function makeBlobShadow() {
 // air too. With no trail worn the board leaves nothing; the owner removed the
 // twin speed streaks it used to draw at speed.
 const SPEED_N = 64;
-const TAIL = 0.98; // the board's tail behind the rider's centre (m), at the rider's scale
 export class SpeedTrail {
   constructor(stage) {
     const geo = new THREE.BufferGeometry();
@@ -340,6 +339,7 @@ export class SpeedTrail {
   setStyle(trail) {
     const u = this.uniforms;
     this.mesh.visible = !!trail;
+    if (!trail) this.reset();
     u.uRainbow.value = trail && trail.rainbow ? 1 : 0;
     u.uPulse.value = trail && trail.pulse ? 1 : 0;
     if (trail) [u.uC0, u.uC1, u.uC2].forEach((c, i) => c.value.set(trail.colors[Math.min(i, trail.colors.length - 1)]));
@@ -358,21 +358,17 @@ export class SpeedTrail {
     }
   }
 
-  // on: riding (the ribbon hides otherwise)
-  // gap: metres from the rider to where the ribbon shows.
-  // yaw: the board's turn (rider.yaw). The ribbon starts at the board's tail,
-  // which swings out as the board turns, and each point stays where the tail
-  // actually was, so turning and panning bend it instead of sliding it sideways
-  // stiffly (owner, 2026-11-26).
-  update(dt, x, y, dist, on, gap = 1.3, yaw = 0) {
+  // Record the deck tip in course coordinates so the laid-down ribbon stays on
+  // its old path as the rider carves, pitches the board, or spins a grab.
+  update(dt, tail, dist, on, lead = 0.32) {
+    if (!this.mesh.visible) return;
     this.t += dt;
     this.lastDist = dist;
-    this.pts.unshift({ x: x + Math.sin(yaw) * TAIL, y, d: dist - Math.cos(yaw) * TAIL });
+    this.pts.unshift({ x: tail.x, y: tail.y, d: dist - tail.z });
     if (this.pts.length > SPEED_N) this.pts.pop();
     this.uniforms.uT.value = this.t;
     const n = this.pts.length;
     const at = (i) => this.pts[Math.min(i, n - 1)];
-    const lead = Math.max(0, gap - TAIL); // clear snow between the tail and the ribbon
     let s = 0;
     for (let i = 0; i < SPEED_N; i++) {
       const p = at(i);
@@ -388,8 +384,8 @@ export class SpeedTrail {
       else (tx = 0), (tz = 1);
       const z = -(p.d - dist);
       const v = i * 2;
-      this.pos.setXYZ(v, p.x - w * tz, p.y + 0.04, z + w * tx);
-      this.pos.setXYZ(v + 1, p.x + w * tz, p.y + 0.04, z - w * tx);
+      this.pos.setXYZ(v, p.x - w * tz, p.y, z + w * tx);
+      this.pos.setXYZ(v + 1, p.x + w * tz, p.y, z - w * tx);
       // See-through (owner, 2026-11-26); fades in over the first metre after
       // the gap and out smoothly towards the end, so neither end is a hard cut.
       const fadeIn = Math.min(1, Math.max(0, (s - lead) / 1.1)), fadeOut = 1 - Math.max(0, (u - 0.35) / 0.65);
