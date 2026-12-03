@@ -1084,10 +1084,11 @@ body.reduced #app :is(.card,.card-body>*,.end-head h2,.end-btns .btn,.nav,.tag,.
 
 /* Store promo on the title (apps only): two tiles just under the logo on the right and a
    ribbon on the Shop button. They move only by transform, so iOS never repaints them. */
-#title .t-promo{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 7% + min(calc(90*var(--vw)),calc(430px*var(--s)))*.53 + 6px);display:flex;flex-direction:column;align-items:center;gap:calc(8px*var(--s));z-index:2;animation:rise .5s .3s both}
+#title .t-promo{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 7% + min(calc(90*var(--vw)),calc(430px*var(--s)))*.53 + 6px);display:flex;flex-direction:column;align-items:center;gap:calc(5px*var(--s));z-index:2;animation:rise .5s .3s both}
 .tp-card{display:flex;flex-direction:column;align-items:center;gap:0;padding:0;background:none;border:0;color:#fff;line-height:1.1;will-change:transform;animation:tpbob 2.8s ease-in-out infinite}
 .tp-card i{font-style:normal;font-size:calc(28px*var(--s));line-height:1;filter:drop-shadow(0 3px 0 rgba(20,24,42,.55))}
-.tp-card b{margin-top:calc(-3px*var(--s));padding:1px calc(7px*var(--s));border-radius:999px;border:1.5px solid #fff;font-size:calc(10px*var(--s));font-weight:900;font-style:italic;letter-spacing:.3px;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5)}
+.tp-ico{display:block;width:calc(30px*var(--s));height:calc(30px*var(--s));filter:drop-shadow(0 3px 0 rgba(20,24,42,.55))}
+.tp-card b{margin-top:calc(2px*var(--s));padding:1px calc(7px*var(--s));border-radius:999px;border:1.5px solid #fff;font-size:calc(10px*var(--s));font-weight:900;font-style:italic;letter-spacing:.3px;white-space:nowrap;box-shadow:0 2px 0 rgba(20,24,42,.5)}
 .tp-card small{margin-top:2px;font-size:calc(10px*var(--s));font-weight:900;white-space:nowrap;-webkit-text-stroke:calc(3px*var(--s)) var(--ink);paint-order:stroke fill}
 .tp-noads b{background:#ff3355}
 .tp-shards b{background:#7c5cff}
