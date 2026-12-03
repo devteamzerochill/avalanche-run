@@ -34,4 +34,4 @@ Like every Zero Chill game, the sign-in button follows the website, not the game
 
 - iPhone (Safari view, Apple sign-in).
 - Google sign-in, Deny, and a refresh after the hour-long token expires.
-- Returning players already signed in on zerochill.com: until the website publishes its app-link fix they may see "Redirect blocked: unsafe protocol" (handoff, section 7).
+- Returning players already signed in on zerochill.com go straight back to the game. The website's app-link fix (handoff, section 7) is live: checked 2026-12-03 in zerochill.com's published code, whose approval page hands the app link to the browser directly instead of showing "Redirect blocked: unsafe protocol". Not yet tried on a phone as a returning player.
