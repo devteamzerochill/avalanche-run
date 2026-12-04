@@ -183,7 +183,7 @@ Built and tested on this PC with the local Supabase and test Shards. Nothing is 
 
 ## Bot review (DECISIONS 108)
 
-The race server scores how human every race winner's and every checked solo run's inputs look and stores it in `avalanche_ride_signals` (migration `20261204000000_ride_signals`; one row per ride, flagged or not). Nothing is voided or held: a flagged row asks a person to look (`reviewed` takes their note).
+The race server scores how human every race winner's and every checked solo run's inputs look and stores it in `avalanche_ride_signals` (migration `20261204000000_ride_signals`, on zerochill.com drizzle `0369_avalanche_ride_signals`, live since 2026-12-04; one row per ride, flagged or not). Nothing is voided or held: a flagged row asks a person to look (`reviewed` takes their note).
 
 Signs (`server/humanity.mjs`, replayed in the game's own Sim):
 
