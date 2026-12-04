@@ -35,6 +35,29 @@ async function run() {
   check(doc.activeElement === opener, 'Closing Settings must return focus to Pause');
   ui.showPause(false);
 
+  ui.openPanel('missions');
+  for (const selector of ['.mission-row:not(.done) .grow', '.mission-row:not(.done) .pill', '.streak']) {
+    const target = byId('panelBody').querySelector(selector).getBoundingClientRect();
+    const ring = doc.querySelector('.tour-ring').getBoundingClientRect();
+    const tip = doc.querySelector('.tour-tip').getBoundingClientRect();
+    check(Math.abs(ring.left - target.left + 3) < 2 && Math.abs(ring.top - target.top + 3) < 2,
+      'Missions must highlight its visible ' + selector);
+    check(tip.bottom <= ring.top || tip.top >= ring.bottom, 'The callout must leave the mission target visible');
+    doc.querySelector('.tour-next').click();
+  }
+  check(!doc.querySelector('.feature-tour') && !byId('panel').querySelector('.card').inert, 'Completing Missions must unlock the panel');
+  ui.closePanel();
+  ui.openPanel('missions');
+  check(!doc.querySelector('.feature-tour'), 'Reopening Missions must keep its tour dismissed');
+  ui.closePanel();
+
+  ui.openPanel('how');
+  doc.querySelector('[data-topic="6"]').click();
+  byId('guideOpen').click();
+  check(ui.panelName === 'missions' && !!doc.querySelector('.feature-tour'), 'Learn must replay a completed feature tour');
+  doc.querySelector('.tour-skip').click();
+  ui.closePanel();
+
   ui.openPanel('shop');
   doc.querySelector('.tour-skip').click();
   const item = doc.querySelector('button[data-pick]:not(.sel)');

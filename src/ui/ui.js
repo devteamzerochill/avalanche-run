@@ -596,7 +596,7 @@ export class UI {
     const done = R.results && R.race && R.results.race === R.race.id;
     const back = game && game.inRace && game.out ?`<button class="btn primary" id="raceBack">${esc(t('race.back'))}</button>` : '';
     if (tab === 'race') {
-      html += `<details class="guide-topic"><summary>${esc(t('race.how.title'))}</summary><p>${esc(this.raceRules())} ${esc(t('race.autoStart'))}</p></details>`;
+      html += `<details class="guide-topic"${this.raceHowOpen ? ' open' : ''}><summary>${esc(t('race.how.title'))}</summary><p>${esc(this.raceRules())} ${esc(t('race.autoStart'))}</p></details>`;
       // Out of the race, waiting for the others.
       if (R.race && !done && game && game.out) html += `<div class="race-hero out"><span class="lbl">${esc(t('race.outAt'))}</span><b class="clock">${game.dist} m</b><p data-left>${esc(t('race.waiting', { n: R.left }))}</p></div>`;
       if (R.next) {
@@ -628,6 +628,13 @@ export class UI {
       html += `<h4 class="race-sec">${esc(t('race.how.title'))}</h4><ul class="race-rules"><li><i>🎟️</i>${esc(t('race.rule1', { fee }))}</li><li><i>🏔️</i>${esc(this.raceRule2(R))}</li><li><i>🔥</i>${esc(this.raceRule3(R))}</li></ul>`;
     }
     body.innerHTML = html;
+    const rulesPanel = body.querySelector('details.guide-topic');
+    if (rulesPanel) {
+      if (rulesPanel.open && !h.seenRaceGuide()) h.raceGuideSeen();
+      rulesPanel.ontoggle = () => {
+        if (rulesPanel.isConnected) this.raceHowOpen = rulesPanel.open;
+      };
+    }
     body.querySelectorAll('[data-tab]').forEach((el) =>
       press(el, () => {
         this.raceTab = el.dataset.tab;
@@ -1166,7 +1173,7 @@ export class UI {
     if (!def) return '';
     const pct = Math.min(100, Math.round((m.progress / def.goal) * 100));
     return (
-      `<div class="row ${m.done ? 'done' : ''}"><div class="grow"><p>${esc(missionText(m))}</p><div class="bar"><i style="width:${pct}%"></i></div></div>` +
+      `<div class="row mission-row ${m.done ? 'done' : ''}"><div class="grow"><p>${esc(missionText(m))}</p><div class="bar"><i style="width:${pct}%"></i></div></div>` +
       `<span class="pill">${m.done ? (fresh ? '+' + def.reward + ' ❄' : t('missions.done')) : Math.min(m.progress, def.goal) + '/' + def.goal + ' · ' + def.reward + ' ❄'}</span></div>`
     );
   }
@@ -1387,9 +1394,10 @@ export class UI {
     const instruction = { 'how.jumping': 'how.jump.h', 'how.grabs': 'how.grab.h', 'how.obstacles': 'how.avoid.h' }[title];
     const content = info ? `<p>${esc(info === 'race.rules' ? this.raceRules() : t(info))}</p>` : `<ul class="practice-skills">${checklist}</ul>`;
     const linkLabel = { ranks: 'nav.ranks', missions: 'nav.missions', shop: 'nav.riders', race: 'race.title' };
+    const replayTour = hasFeatureTour(destination);
     body.innerHTML = `<button id="guideBack" class="guide-back">‹ ${esc(t('how.topics'))}</button>
       <section class="guide-detail"><h3 id="guideHeading" tabindex="-1">${esc(t(instruction || title))}</h3>${content}</section>` +
-      '<div class="guide-actions">' + (destination ? `<button id="guideOpen" class="btn">${esc(t(linkLabel[destination]))} ›</button>` : '') + replay + '</div>';
+      '<div class="guide-actions">' + (destination ? `<button id="guideOpen" class="btn">${esc(replayTour ? t('tour.replay', { panel: t(linkLabel[destination]) }) : t(linkLabel[destination]))} ›</button>` : '') + replay + '</div>';
     press($('guideBack'), () => {
       this.guideTopic = null;
       this.renderPanel();
@@ -1397,11 +1405,11 @@ export class UI {
     });
     if (destination) press($('guideOpen'), () => {
       this.closePanel();
-      this.openPanel(destination === 'race' && this.raceIn() ? 'lobby' : destination);
+      this.openPanel(destination === 'race' && this.raceIn() ? 'lobby' : destination, { replayTour });
     });
   }
 
-  openPanel(name) {
+  openPanel(name, { replayTour = false } = {}) {
     if (!this.panelName) this.panelOpener = document.activeElement;
     this.dismissFeatureTour();
     this.panelName = name;
@@ -1409,9 +1417,9 @@ export class UI {
     const slideshow = name === 'firstRide' || name === 'overview';
     if (slideshow) this.rideSlide = 0;
     this.el.panel.classList.toggle('ride-slides', slideshow);
-    if (name === 'race' && !this.hooks.seenRaceGuide()) {
-      this.raceTab = 'race';
-      this.hooks.raceGuideSeen();
+    if (name === 'race') {
+      this.raceHowOpen = !this.hooks.seenRaceGuide();
+      if (this.raceHowOpen) this.raceTab = 'race';
     }
     if (name === 'settings') this.settingsTab = 'game'; // always reopens on its Game tab
     if (name === 'ranks' && this.host()) this.hooks.refreshOnline();
@@ -1428,7 +1436,7 @@ export class UI {
     this.el.panel.classList.remove('hidden');
     this.syncLayers();
     (slideshow ? $('slideTitle') : this.el.panelTitle).focus({ preventScroll: true });
-    if (hasFeatureTour(name) && this.hooks.beginFeatureTour(name)) {
+    if (hasFeatureTour(name) && (this.hooks.beginFeatureTour(name) || replayTour)) {
       this.featureTour = openFeatureTour(this.el.panel, name, () => {
         this.dismissFeatureTour();
         $('panelClose').focus({ preventScroll: true });

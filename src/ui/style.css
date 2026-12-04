@@ -1054,7 +1054,7 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 
 /* Illustrated first ride and the replayable guide in Learn. */
 #panel.ride-slides{background:rgba(7,15,37,.78)}
-#panel.ride-slides .card{width:min(430px,100%);background:#172d51;border:3px solid #ffda65;box-shadow:0 6px 0 #13203c,0 18px 55px #09152d99}
+#panel.ride-slides .card{width:min(430px,100%)}
 #panel.ride-slides .card-head{display:none}
 #panel.ride-slides .card-body{padding:12px;gap:0}
 #panel.ride-slides .card-body>*{animation:none}
@@ -1068,7 +1068,7 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 .ride-slide-dots{justify-content:center;margin:4px 0}
 .ride-slide-dots button{display:grid;place-items:center;width:30px;height:32px;background:none;padding:0}
 .ride-slide-dots button::after{content:"";width:8px;height:8px;border-radius:5px;background:#94a8c8}
-.ride-slide-dots button[aria-current="step"]::after{width:22px;background:#ffda65}
+.ride-slide-dots button[aria-current="step"]::after{width:22px;background:var(--reward)}
 .ride-slide-actions{justify-content:space-between;gap:8px}
 .slide-skip{padding:8px;background:none;text-decoration:underline;color:#d9e8fa;font-size:14px;min-height:40px}
 .slide-next{min-width:38%}
@@ -1083,8 +1083,8 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 #panel.touring .card,#panel.touring .card-body>*{animation:none}
 .feature-tour{position:absolute;inset:0;overflow:hidden;z-index:2;touch-action:none}
 .tour-ring{position:absolute;border:2px solid var(--reward);border-radius:9px;box-shadow:0 0 0 200vmax rgba(6,14,31,.73);pointer-events:none}
-.tour-tip{position:absolute;width:min(308px,calc(100% - 16px));padding:12px 14px 10px;border:2px solid var(--reward);border-radius:14px;background:#172944;color:#fff;text-align:left;box-shadow:0 5px 18px #09132970}
-.tour-tip::before{content:"";position:absolute;left:var(--arrow-x);top:-7px;width:10px;height:10px;background:#172944;border:solid var(--reward);border-width:2px 0 0 2px;transform:translateX(-50%) rotate(45deg)}
+.tour-tip{position:absolute;width:min(308px,calc(100% - 16px));padding:12px 14px 10px;border:2px solid var(--reward);border-radius:14px;background:var(--ink);color:#fff;text-align:left;box-shadow:0 5px 18px #09132970}
+.tour-tip::before{content:"";position:absolute;left:var(--arrow-x);top:-7px;width:10px;height:10px;background:var(--ink);border:solid var(--reward);border-width:2px 0 0 2px;transform:translateX(-50%) rotate(45deg)}
 .tour-tip.above::before{top:auto;bottom:-7px;transform:translateX(-50%) rotate(225deg)}
 .tour-tip header,.tour-tip footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .tour-tip h3{margin:0;font-size:17px;font-style:italic;line-height:1.18}
@@ -1092,7 +1092,12 @@ body.has-race .btn.big.rc-go small{font-size:calc(10px*var(--s))}
 .tour-tip p{margin:6px 0 8px;font-size:14px;line-height:1.35}
 .tour-tip button{min-height:36px;padding:6px 12px;font-size:14px;font-weight:800}
 .tour-skip{text-decoration:underline}
-.tour-next{border-radius:9px;background:var(--reward);color:#13223b}
+.tour-tip .btn.primary{min-height:40px;padding:6px 16px;font-size:15px;letter-spacing:.5px;animation:none}
+
+@media (orientation:landscape) and (max-height:540px){
+  body:not(.portrait-lock) .tour-tip{width:min(440px,calc(100% - 16px));padding:6px 12px}
+  body:not(.portrait-lock) .tour-tip p{margin:3px 0;line-height:1.2}
+}
 
 /* A dark outer edge keeps the focus ring visible on both snow and dark panels. */
 #app :is(button,a,input,select,summary):focus-visible{outline:3px solid white;outline-offset:1px;box-shadow:0 0 0 6px #142239}
