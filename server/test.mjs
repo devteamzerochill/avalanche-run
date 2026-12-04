@@ -9,6 +9,7 @@ import { CONFIG } from '../src/config.js';
 import { Sim, gridStart } from '../src/core/sim.js';
 import { Bot, HumanBot } from '../src/core/bot.js';
 import { judgeRide } from './scripted.mjs';
+import { measureRide } from './humanity.mjs';
 import { quantise, Playback, Recorder } from '../src/core/replay.js';
 import { dailySeed, utcDay } from '../src/core/rng.js';
 import { test, eq, ok, report } from '../tests/harness.mjs';
@@ -569,6 +570,76 @@ test('the minimum riders comes from the race settings', () => {
 test('at start-up a race left by a gone process is cancelled and refunded at once', () => {
   eq(lateAfter.status, 'cancelled');
   eq(lateAfter.balance, lateBefore, 'fee refunded');
+});
+
+// --- 11. bot review: every race winner and checked solo run is scored -------------------
+const signals = async (q) => (await fetch(db.s.url + '/rest/v1/avalanche_ride_signals?select=kind,race_id,run_key,flagged,reasons,metrics&' + q, { headers: { apikey: db.s.service, Authorization: 'Bearer ' + db.s.service } })).json();
+await wait(500);
+const race2Signals = await signals('race_id=eq.' + race2);
+const soloSignals = await signals('run_key=eq.k-honest&user_id=eq.' + JSON.parse(Buffer.from(soloToken.split('.')[1], 'base64url')).sub);
+// A home-made bot: its own gap-finding steering, and a jump exactly 0.3 s before every log or ridge.
+function homemadeRide(seed) {
+  const sim = new Sim(seed, { ramp: CONFIG.race.ramp }); // the real slope: the test slope ends rides too soon to judge
+  const runs = [];
+  for (let t = 0; t < 120 * 60 && sim.phase === 'ride'; t++) {
+    const W = CONFIG.lane.halfWidth, v = Math.max(8, sim.v), list = sim.course.entities;
+    let jump = false;
+    const block = [];
+    for (let i = sim.first; i < list.length; i++) {
+      const e = list[i];
+      if (e.d0 > sim.dist + v * 1.2) break;
+      if (e.d1 < sim.dist) continue;
+      if ((e.kind === 'log' || e.kind === 'ridge') && Math.abs((e.d0 - sim.dist) / v - 0.3) < (0.5 / 60) * 1.01) jump = true;
+      if (e.lethal && e.kind !== 'log' && e.kind !== 'ridge') block.push(e.x);
+    }
+    let tx = 0, bestGap = -1;
+    for (let x = -W + 0.4; x <= W - 0.4; x += 0.2) {
+      const gap = Math.min(9, ...block.map((b) => Math.abs(b - x)));
+      if (gap > bestGap + 0.01) (bestGap = gap), (tx = x);
+    }
+    const input = quantise({ tx, jump, grab: false });
+    const c = Math.round(input.tx * 100), f = input.jump ? 1 : 0;
+    const last = runs[runs.length - 1];
+    if (last && last[1] === c && last[2] === f && last[0] < 600) last[0]++;
+    else runs.push([1, c, f]);
+    sim.step(input);
+    sim.events.length = 0;
+  }
+  return runs;
+}
+function botRide(seed) {
+  const sim = new Sim(seed, { ramp: CONFIG.race.ramp });
+  const bot = new Bot();
+  const runs = [];
+  for (let t = 0; t < 120 * 60 && sim.phase === 'ride'; t++) {
+    const input = quantise(bot.decide(sim));
+    const c = Math.round(input.tx * 100), f = (input.jump ? 1 : 0) | (input.grab ? 2 : 0);
+    const last = runs[runs.length - 1];
+    if (last && last[1] === c && last[2] === f && last[0] < 600) last[0]++;
+    else runs.push([1, c, f]);
+    sim.step(input);
+    sim.events.length = 0;
+  }
+  return runs;
+}
+const SEEDS = [9919, 17838, 25757];
+const homemade = SEEDS.map((seed) => measureRide(seed, CONFIG.race.ramp, homemadeRide(seed)));
+const shipped = SEEDS.map((seed) => measureRide(seed, CONFIG.race.ramp, botRide(seed)));
+
+test('bot review: each race winner is scored and stored (flagged or not)', () => {
+  eq(race2Signals.length, 1, JSON.stringify(race2Signals));
+  eq(race2Signals[0].kind, 'race');
+  ok(race2Signals[0].metrics && race2Signals[0].metrics.seconds > 0, 'metrics stored');
+});
+
+test('bot review: a checked solo run is scored and stored', () => {
+  eq(soloSignals.length, 1, JSON.stringify(soloSignals));
+  eq(soloSignals[0].kind, 'solo');
+});
+
+test('bot review: a home-made bot that jumps on a timer is flagged; the game\'s own bot is not', () => {
+  ok(homemade.every((h) => h.flagged && h.reasons.includes('leadSd')), JSON.stringify(homemade.map((h) => [h.metrics.jumps, h.metrics.leadSd, h.reasons])));
+  ok(shipped.every((h) => !h.flagged), JSON.stringify(shipped.map((h) => h.reasons)));
 });
 
 test('a rider hears about their nearest riders every update and everyone every 5th', () => {

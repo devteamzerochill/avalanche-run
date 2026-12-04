@@ -14,6 +14,7 @@ import { CONFIG, QUICK_CHAT } from '../src/config.js';
 import { Sim, gridStart } from '../src/core/sim.js';
 import { Recorder } from '../src/core/replay.js';
 import { judgeRide } from './scripted.mjs';
+import { measureRide } from './humanity.mjs';
 
 const TICKS_PER_S = 60;
 const W = CONFIG.lane.halfWidth;
@@ -479,6 +480,15 @@ export class EnduranceRoom extends Room {
       res = { pot: res.pot, prize: 0, each: 0, house: 0, burned: 0, voided: 'scripted' };
       this.log('void', r.id, flagged.map(({ x }) => x.name).join(','));
     } else res = await this.db.rpc('race_settle', { p_race: r.id, p_results: results });
+    // Bot review (DECISIONS 108): how human each winner's inputs looked, stored for a person
+    // to check when flagged. Never changes the result; a failure to store is only logged.
+    for (const { x } of rows.filter(({ place }) => place === 1)) {
+      const h = measureRide(r.seed, this.ramp, x.runs, x.start);
+      if (h.flagged) this.log('flag', x.name, h.reasons.join(','), JSON.stringify(h.metrics));
+      this.db
+        .rpc('avalanche_ride_signal', { p_kind: 'race', p_user: x.id, p_race: r.id, p_key: '', p_seed: r.seed, p_metrics: h.metrics, p_flagged: h.flagged, p_reasons: h.reasons })
+        .catch((err) => this.log('ride signal not stored', err.message));
+    }
     const msg = {
       race: r.id,
       pot: res.pot,
