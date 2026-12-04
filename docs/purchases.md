@@ -47,7 +47,7 @@ Restore purchases sends every current Remove Ads purchase on the store account t
 
 ## What we ask of the backend team
 
-1. ~~Publish the Test route~~ (live 2026-12-01). ~~Switch on the Production route~~ (on 2026-12-04). **Check real Shards arrive** on the release build (blocked, see "First Production check").
+1. ~~Publish the Test route~~ (live 2026-12-01). ~~Switch on the Production route~~ (on 2026-12-04). ~~Check real Shards arrive~~ (iPhone, 2026-12-04). **Android real purchase** still to do.
 2. **Store access:** the backend's server checks purchases only in its own App Store Connect and Play Console. Avalanche Run is in the Zero Chill organisation Play Console (owner, 2026-12-01), the one they use; **their service account sees Avalanche Run (confirmed by the backend team, 2026-12-01).** **Apple (owner, 2026-12-02):** Avalanche Run's App Store listing and its six products go in the **Rearden Metals Pte Ltd** account (team `6N78R4S3NH`), the same one that signs the build and that the backend already checks for Last Run Legends and Bramble Bay. Sent to the backend team 2026-12-02: the app's Apple ID (6841979680) and bundle ID, with a request to connect its App Store Server Notifications; followed up on 2026-12-03; waiting for them to confirm.
 3. **App Review account:** send them the zerochill.com account given to App Review, before the iOS submission.
 4. ~~**IAP-2:**~~ the five Shard packs, crediting the shared Shards wallet. **Answered 2026-12-01:**
@@ -125,4 +125,4 @@ Debug build of `feature/ios-build` on the owner's iPhone (Xcode 27.2, signed by 
 Debug build of `feature/iap-production` on the owner's iPhone, signed in as avalanche_qa05, bought the 500 Shards pack (Apple Sandbox transaction 2000001275055536). The game showed "Payment received… next time online" and no Shards arrived (balance stayed 55):
 - **Backend:** `iap_verify` answered 503 `store_unavailable` in about 1.7 s. Reported to the backend team the same day (likely the production App Store lookup failing before the Sandbox fallback for review accounts).
 - **Game (fixed):** Apple returns `appAccountToken` in capitals and the backend's `account_token` is lowercase, so `recover()` skipped the purchase on every launch. It now compares ignoring case (test in tests/run.mjs).
-- The purchase is still unfinished on the phone and will be resent once the backend is fixed; then check the toast, the wallet (55 → 555) and the `credited` reply.
+- **Resolved the same day.** The backend now asks Sandbox for the review account when Apple's live App Store refuses (it does while the app isn't on sale). The waiting purchase couldn't be retried on Production: a Test-route build had already resent it (granted on Test at 09:33 UTC, no Shards). Instead, qa05 bought the 500 pack twice on the Production build (transactions 2000001275285067 and 2000001275285215): each was granted on Production with +500 Shards (65 → 1,065).
