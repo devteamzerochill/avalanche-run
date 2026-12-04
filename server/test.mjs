@@ -577,6 +577,7 @@ const signals = async (q) => (await fetch(db.s.url + '/rest/v1/avalanche_ride_si
 await wait(500);
 const race2Signals = await signals('race_id=eq.' + race2);
 const soloSignals = await signals('run_key=eq.k-honest&user_id=eq.' + JSON.parse(Buffer.from(soloToken.split('.')[1], 'base64url')).sub);
+const repeatSignals = await signals('run_key=eq.k-inflated&user_id=eq.' + JSON.parse(Buffer.from(soloToken.split('.')[1], 'base64url')).sub);
 // A home-made bot: its own gap-finding steering, and a jump exactly 0.3 s before every log or ridge.
 function homemadeRide(seed) {
   const sim = new Sim(seed, { ramp: CONFIG.race.ramp }); // the real slope: the test slope ends rides too soon to judge
@@ -632,9 +633,10 @@ test('bot review: each race winner is scored and stored (flagged or not)', () =>
   ok(race2Signals[0].metrics && race2Signals[0].metrics.seconds > 0, 'metrics stored');
 });
 
-test('bot review: a checked solo run is scored and stored', () => {
+test('bot review: a checked solo run is scored and stored, once even when checked twice', () => {
   eq(soloSignals.length, 1, JSON.stringify(soloSignals));
   eq(soloSignals[0].kind, 'solo');
+  eq(repeatSignals.length, 1, 'the same run checked twice: one row');
 });
 
 test('bot review: a home-made bot that jumps on a timer is flagged; the game\'s own bot is not', () => {

@@ -2,6 +2,7 @@
 -- inputs looked, written by the race server (server/humanity.mjs). Every scored ride is
 -- kept, flagged or not, so the thresholds can be set from real play; a flag asks a person
 -- to look and never changes a result. Read it in the database (or a later admin page).
+-- On zerochill.com this is drizzle migration 0369_avalanche_ride_signals (applied 2026-12-04).
 create table public.avalanche_ride_signals (
   id bigint generated always as identity primary key,
   kind text not null check (kind in ('race', 'solo')),
@@ -14,7 +15,7 @@ create table public.avalanche_ride_signals (
   reasons text[] not null default '{}',
   reviewed text,           -- a reviewer's note, filled in by hand
   created_at timestamptz not null default now(),
-  unique (kind, user_id, race_id, run_key)
+  unique nulls not distinct (kind, user_id, race_id, run_key) -- race rows leave run_key empty, solo rows race_id: equal empties so a repeat is skipped
 );
 create index avalanche_ride_signals_flagged on public.avalanche_ride_signals (created_at desc) where flagged;
 alter table public.avalanche_ride_signals enable row level security;
