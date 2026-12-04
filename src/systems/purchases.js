@@ -135,7 +135,8 @@ export class Purchases {
       const { transactions } = await this.p.getUnfinishedTransactions();
       for (const t of transactions || []) {
         if (!IDS.includes(t.productIdentifier)) continue;
-        if (t.appAccountToken && t.appAccountToken !== this.token) continue;
+        // Apple hands the token back in capitals; the backend's is lowercase.
+        if (t.appAccountToken && t.appAccountToken.toLowerCase() !== String(this.token).toLowerCase()) continue;
         if ((await this.deliver(t, live)).ok) any = true;
       }
     } catch (e) {
