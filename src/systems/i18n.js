@@ -2,6 +2,18 @@
 // back to English, then to the key itself.
 
 const en = {
+  'version.required': "Please update first",
+  'version.requiredBody': "Update Avalanche Run on {store} to keep playing.",
+  'version.update': "Update",
+  'version.unavailable': "Can’t check for updates",
+  'version.unavailableBody': "Check your internet connection, then try again to start the game.",
+  'version.retry': "Retry",
+  'version.checking': "Checking for updates…",
+  'version.checkingBody': "Checking whether your version can play.",
+  'version.storePreview': "{store} preview",
+  'version.storeBody': "Try returning to the game with or without installing the update.",
+  'version.install': "Install update and return",
+  'version.return': "Return without updating",
   'ui.pause': 'Pause',
   'spec.previous': 'Previous rider',
   'spec.next': 'Next rider',
@@ -479,6 +491,18 @@ const en = {
 };
 
 const es = {
+  'version.required': "Actualiza el juego",
+  'version.requiredBody': "Actualiza Avalanche Run en {store} para seguir jugando.",
+  'version.update': "Actualizar",
+  'version.unavailable': "No se pudo comprobar la versión",
+  'version.unavailableBody': "Comprueba tu conexión a internet y vuelve a intentarlo para empezar a jugar.",
+  'version.retry': "Reintentar",
+  'version.checking': "Comprobando la versión…",
+  'version.checkingBody': "Estamos comprobando si puedes jugar con esta versión.",
+  'version.storePreview': "Vista previa de {store}",
+  'version.storeBody': "Prueba a volver al juego con o sin instalar la actualización.",
+  'version.install': "Instalar y volver",
+  'version.return': "Volver sin actualizar",
   'ui.pause': 'Pausar',
   'spec.previous': 'Rider anterior',
   'spec.next': 'Siguiente rider',
@@ -956,6 +980,18 @@ const es = {
 };
 
 const zh = {
+  'version.required': "请先更新",
+  'version.requiredBody': "请前往{store}更新 Avalanche Run 后继续游戏。",
+  'version.update': "更新",
+  'version.unavailable': "无法检查更新",
+  'version.unavailableBody': "请检查网络连接，然后重试以开始游戏。",
+  'version.retry': "重试",
+  'version.checking': "正在检查更新…",
+  'version.checkingBody': "正在确认当前版本是否可以进入游戏。",
+  'version.storePreview': "{store}预览",
+  'version.storeBody': "试试更新后返回游戏，或直接返回。",
+  'version.install': "安装更新并返回",
+  'version.return': "暂不更新，返回游戏",
   'ui.pause': '暂停',
   'spec.previous': '上一位选手',
   'spec.next': '下一位选手',

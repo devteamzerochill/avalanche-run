@@ -11,4 +11,6 @@ From this directory, run `npm install` once, then `npm run storybook`. Open [Fir
 - **How to Play** links back to the tutorials and practice.
 - **Race tutorial** includes low balance, automatic start, a win, a wipeout, and a cancellation refund. Check-in starts an eight-second sample countdown.
 
+Under **Version check**, open **Please update first** to try returning from the simulated store before or after installing the update. Open **Retry** to test a launch with no cached version check. In Storybook Controls, change **Result on retry** to try a restored connection, a continued outage, or an update requirement. A successful check opens the local game with a temporary save. Use the Storybook remount button to restart either flow.
+
 `npm run build` creates a static Storybook in `storybook-static/`.

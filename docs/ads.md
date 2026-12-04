@@ -31,6 +31,8 @@ Players choose to watch, and get **double the run's snowflakes**: a button on th
 
 ## Interstitial
 
+The [per-game admin settings](interstitial-remote-config.md) control interstitial frequency in connected app builds. The values below are the initial defaults.
+
 - Shown after a run ends, before the results screen.
 - At most **once every 3 runs**, and never twice within **2 minutes**.
 - Never in multiplayer races.

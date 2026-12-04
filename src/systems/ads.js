@@ -2,6 +2,7 @@
 // native Ads plugin in mobile/. Everywhere else (web, artifact, playable ad)
 // there is no plugin and every call is a no-op.
 import { CONFIG } from '../config.js';
+import { readInterstitialPolicy } from './ad-config.js';
 import { privacy, savePrivacy, consentRegion, adPrivacy } from './privacy.js';
 
 const KEY = 'avalanche-run-ads';
@@ -29,7 +30,15 @@ export class Ads {
     this.noAds = CONFIG.store.api ? null : false;
     this.state = Object.assign({ day: '', runsToday: 0, sinceAd: 0, lastAd: 0 }, load());
     this.keys = this.p && CONFIG.ads[platform()];
+    this.policy = CONFIG.remoteConfig.baseUrl ? null : CONFIG.ads;
+    this.policyUntil = CONFIG.remoteConfig.baseUrl ? 0 : Infinity;
     if (!this.keys) return;
+    if (CONFIG.remoteConfig.baseUrl) {
+      const refresh = () => { if (!document.hidden) this.refreshPolicy(); };
+      refresh();
+      setInterval(refresh, 60000);
+      document.addEventListener('visibilitychange', refresh);
+    }
     this.p.addListener('banner', (e) => {
       // The banner covers the bottom edge; the menus move up by its height.
       document.documentElement.style.setProperty('--ad', (e.height || 0) + 'px');
@@ -87,15 +96,30 @@ export class Ads {
     this.save();
   }
 
+  async refreshPolicy() {
+    if (this.refreshing) return;
+    this.refreshing = true;
+    try {
+      this.policy = await readInterstitialPolicy(CONFIG.remoteConfig);
+      this.policyUntil = Date.now() + 60000;
+    } catch {
+      this.policy = null;
+      this.policyUntil = 0;
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
   interstitialDue() {
     const s = this.state;
-    const a = CONFIG.ads;
+    const a = this.policy;
+    if (!a?.interstitialsEnabled || Date.now() >= this.policyUntil) return false;
     return this.on && this.noAds === false && s.runsToday > a.freeRunsPerDay && s.sinceAd >= a.everyRuns && Date.now() - s.lastAd >= a.gapSeconds * 1000;
   }
 
   // Resolves once the ad has closed (or straight away if none was ready).
   async showInterstitial() {
-    if (!this.on) return false;
+    if (!this.interstitialDue()) return false;
     const r = await this.p.showInterstitial().catch(() => ({}));
     if (r.shown) this.markShown();
     return !!r.shown;
