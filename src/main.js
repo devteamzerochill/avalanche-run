@@ -36,6 +36,11 @@ const query = new URLSearchParams(location.search);
 const TEST = query.has('test');
 const AD = isAdBuild();
 const TEST_SEED = 20261115; // the prototype's fixed test seed
+// Outlined headings paint their stroke behind the letters (paint-order), which
+// Chromium honours on HTML text only from version 123. Older Android WebViews
+// would paint the stroke over the letters and turn them black (style.css .no-po).
+const chromium = /Chrome\/(\d+)/.exec(navigator.userAgent);
+if (chromium && +chromium[1] < 123) document.documentElement.classList.add('no-po');
 // Portrait lock: the web player keeps a 9:16 frame on wide screens and asks
 // phones held sideways to rotate. The playable ad keeps its landscape layout.
 const PORTRAIT = !!window.__PORTRAIT || query.has('portrait');
@@ -1151,6 +1156,7 @@ class Game {
         const r = this.drawRacer(k++, n.looks && n.looks[i], { mode: 'idle', x: s.x - mine.x, y: terrain.groundStep(sim.dist + dz), z: -dz, v: 0, air: false, grab: false, riding: false, fade: false, dim, hop: this.hop(i) }, visDt);
         this.tagFor(tags, r.rider, this.sayTag(i, n.names[i]), dz, false);
       }
+      this.tagFor(tags, this.rider, this.sayTag(n.me, t('lobby.you', { name: n.names[n.me] })), 0, false);
     }
     this.racers.end();
     this.ui.raceTags(tags);
