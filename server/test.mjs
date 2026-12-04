@@ -230,7 +230,21 @@ await until(() => A.board && G.board, 5000, 'race board');
 H.room.send('rematch');
 await until(() => H.rematch, 5000, 'rematch');
 
+const duelWinner = await rider('duelLeft', 'left');
+const duelOther = await rider('duelStill', 'none');
+const duel = await checkIn([duelWinner, duelOther]);
+await until(() => resultFor(duelWinner, duel), 60000, 'duel result');
+await wait(800);
+
 const byName = (res, r) => res.standings.find((s) => s.name.startsWith(r.tag.toLowerCase()));
+
+test('a two-rider race pays the entire pool to first place with no fee', () => {
+  const res = resultFor(duelWinner, duel);
+  eq(res.standings.map((x) => x.payout).join('|'), '20|0');
+  eq(res.pot + '|' + res.prize + '|' + res.house + '|' + res.burned, '20|20|0|0');
+  eq(duelWinner.balance, 110);
+  eq(duelOther.balance, 90);
+});
 
 test('lobby quick chat: heard by the lobby only, unknown ids and spam dropped', () => {
   eq(chatSeen.L1.join(','), 'gl,e_fire', 'L1 hears its own phrase and the emote');
