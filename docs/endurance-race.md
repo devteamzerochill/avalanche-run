@@ -25,7 +25,7 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 **Entry and prize**
 - Entry costs Shards, the website's existing currency.
 - One fixed entry fee for every race, set on the server so it can be tuned without a game update.
-- 90% of the pot goes to the winner. The other 10% is a house fee paid to one Zero Chill account (`avalanche_race_config.house_user`, owner's decision 2026-11-24, DECISIONS 60). Until that account is set, the fee is burned (nobody receives it). Results show it as "Fee", or "Burned" while no account is set.
+- Two starters: first place receives the entire prize pool and there is no Zero Chill fee. Three or more starters: first, second and third receive 50%, 25% and 15%, and Zero Chill receives 10%. The fee is burned if no recipient is configured. Calculate whole Shards by rounding down the fee and first place, rounding down the combined first and second prizes, and leaving the rest for third. A tie pools the prizes for its occupied ranks, divides them equally, then assigns indivisible Shards in stable player ID order. The starting field determines payouts even if someone later disconnects. Shards have no cash-out, player transfers or ZCU conversion.
 
 **Race size**
 - 2 to 50 riders per race, both read from `avalanche_race_config` (`min_riders`, `max_riders`), so the website can change them without an update. The 51st check-in gets "race full" and waits for the next race; there is no second race in the same cycle (planned at first, never built).
@@ -48,7 +48,7 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 - A rider who is out while at least two others still ride follows one of them (switchable with the arrows) until the results, and can still send quick chat. Leave goes back to the title.
 
 **Ties and disconnects** (DECISIONS 106)
-- Riders who die on the same simulation frame are ranked by distance travelled; only an exact tie on distance too splits the 90%.
+- Riders who die on the same simulation frame are ranked by distance travelled; an exact tie on distance shares the corresponding prizes.
 - A dropped connection keeps its seat for 20 s while Colyseus reconnects by itself (`onDrop` → `allowReconnection`). During a race the 3 s input grace still decides: a rider whose inputs fall 3 s behind is out at their last confirmed frame, with no refund. Back in time, the server says where its replay is (`resume`) and the phone resends from there; batches that overlap are trimmed, a batch with a gap asks for a resend instead of putting the rider out.
 - A rider not connected at the lock (the app closed, the connection never came back) is withdrawn and refunded before the race starts, instead of riding nothing and losing the fee.
 - Leaving the room on purpose mid-race counts as dying at the last confirmed frame.
@@ -59,7 +59,7 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 
 Shards are not in the API handoff. The race server needs server-only functions (never callable from the browser) to:
 - hold a player's entry fee at check-in (escrow),
-- pay the winner and the 10% house fee (burned while no house account is set),
+- pay the podium and the Zero Chill fee for races with at least three starters (burned if no recipient is set),
 - refund every entry when a race is cancelled.
 
 Until those exist, the local build uses stand-in test Shards.
@@ -82,6 +82,8 @@ Until those exist, the local build uses stand-in test Shards.
 - Done: `server/index.mjs` uses `defineServer`; `server/ecosystem.config.cjs` pins PM2 to one fork process; `@colyseus/tools` is installed (Colyseus hands `listen()` to it on Cloud); `npm run build` is a no-op. Names come from `avalanche_player_name` (local stand-in in `shards_wallet.sql`); `race_board` is PL/pgSQL so it can be created before that function exists.
 - Website path: the game asks the page for `race_token` and connects with it (`src/systems/host.js`). `tools/host-mock.html` has "Race on" and signs a local test account in to answer it. Checked: connect as the chosen account, signed out (no in-game sign-in button), back in.
 - **Deployed (2026-11-25):** app "Avalanche Run", one region (Singapore), at `https://sg-sgp-b4a82550.colyseus.cloud`. That address serves the game and the race: riders open `https://sg-sgp-b4a82550.colyseus.cloud/?portrait&live&race=here`. Every push to `main` redeploys it. The PC server and tunnel (`docs/race-from-this-pc.md`) are retired.
+
+Apply the podium migration on the backend before deploying the server and app code. Until the backend advertises podium support, the server uses the existing winner-only settlement and displays its rules.
 
 ## Colyseus Cloud setup (done 2026-11-25)
 
@@ -132,7 +134,7 @@ Built and tested on this PC with the local Supabase and test Shards. Nothing is 
 - In the race: place and gap in the HUD (other riders are carried forward to this phone's tick before comparing), an "X is out" side feed, name tags over the ghosts, the riders either side by name on the card, pass and gap lines in the side feed (DECISIONS 62), and a winner banner with confetti.
 - Names come from the account's display name (falling back to the email prefix). The race record (races, wins, Shards won) comes from the entries.
 - The client reconnects by itself (2 s doubling to 15 s), except after a refused sign-in. When the server rules a rider out (dropped, out of sync), the phone stops too and shows the out panel.
-- The race panel: a countdown hero with a time bar, pot / checked in / winner gets, a Check in button styled like Play (a "You're in" badge after), the record as tiles, and the rules as three lines. It uses the game's italic display type. The race UI is in en, es and zh.
+- The race panel: a countdown hero with a time bar, prize pool / checked in / first prize, a Check in button styled like Play (a "You're in" badge after), the record as tiles, and the rules as three lines. It uses the game's italic display type. The race UI is in en, es and zh.
 - The race HUD: a place card beside the pause button (place, riders left, ▲ lead over the next rider or ▼ distance to the leader), with a pack strip under it showing every rider still in within 100 m either side. Name tags use the callout style and the leader's has a crown; "X is out" callouts are coral with a ✖. Checked on screen in a live race (in Chinese): the card behind and in the lead, the strip, the tags and crown, and a win with the banner. The out callout was checked through its computed style, not caught in a screenshot.
 - Results: your own place as a hero card (gold, with your prize, when you win), a podium for the top three (medal, name, distance, time and how they went out; your column outlined), rows for 4th to 10th, and Prize / Burned chips. Riders who weren't in the race see the same podium under "Last race". Checked after a real 3-rider race: the content (place #3 of 3, podium order, prize 27, burned 3) and the layout by measurement (equal columns, stepped bars, no text overflow). The browser window was out of view, so no screenshot of it yet, and the winning version was not seen.
 - Smooth ghosts: along the slope, the drawn position moves every tick at a smoothed speed (from the last six updates, eased in over about a third of a second) and eases towards each new estimate, snapping only if more than 15 m off. Across and up, ghosts are drawn 8 ticks behind the newest update and blended between updates. Offline, on real sims with bursty 10 Hz updates and steady 60 fps frames, wobble along the slope fell from 5x the rider's real motion to about 2x (0.004 vs 0.002 m per frame), and sideways from 3x to under 2x. Cost: ghosts are drawn about 1.4 m behind where they really are on average (the HUD place and gap use the exact estimate). Not yet watched in the browser: the pane kept going hidden.

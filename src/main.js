@@ -632,7 +632,7 @@ class Game {
       if (riding) this.finishRace();
       this.stopSpectate();
       const won = mine && mine.place === 1 && !m.voided;
-      if (won) this.celebrate(m.each);
+      if (won) this.celebrate(mine.payout ?? m.each);
       else this.audio.play('tally');
       // Just stopped: the end state opens the panel after the celebration.
       if (this.state === 'end' && !this.raceMode.shown && !riding) {
