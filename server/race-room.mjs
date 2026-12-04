@@ -140,7 +140,7 @@ export class EnduranceRoom extends Room {
     const id = 'r' + startAt.toString(36) + '-' + randomInt(36 ** 4).toString(36);
     const seed = randomInt(1, 2 ** 31);
     const res = await this.db.rpc('race_open', { p_race: id, p_seed: seed });
-    this.next = { id, seed, startAt, fee: res.fee, prizePct: res.prize_pct, entries: new Set(), pot: 0 };
+    this.next = { id, seed, startAt, fee: res.fee, prizePct: res.prize_pct, podium: res.podium === true, entries: new Set(), pot: 0 };
     this.log('open', id, new Date(startAt).toISOString());
     this.broadcastNext();
     this.queue(() => this.closeStale(now)); // after whatever called this, one ledger call at a time
@@ -166,7 +166,7 @@ export class EnduranceRoom extends Room {
   nextInfo(userId) {
     const n = this.next;
     // names and looks: who is in the lobby, in check-in order (me: this player's place in it).
-    return n ? { id: n.id, startAt: n.startAt, lockAt: n.startAt - this.lockMs, fee: n.fee, prizePct: n.prizePct, riders: n.entries.size, pot: n.pot, in: n.entries.has(userId), me: [...n.entries].indexOf(userId), names: [...n.entries].map((id) => (n.names && n.names.get(id)) || 'rider'), looks: [...n.entries].map((id) => (n.looks && n.looks.get(id)) || null) } : null;
+    return n ? { id: n.id, startAt: n.startAt, lockAt: n.startAt - this.lockMs, fee: n.fee, prizePct: n.prizePct, podium: n.podium, riders: n.entries.size, pot: n.pot, in: n.entries.has(userId), me: [...n.entries].indexOf(userId), names: [...n.entries].map((id) => (n.names && n.names.get(id)) || 'rider'), looks: [...n.entries].map((id) => (n.looks && n.looks.get(id)) || null) } : null;
   }
 
   raceInfo(userId) {
@@ -316,7 +316,7 @@ export class EnduranceRoom extends Room {
       reason: '',
       runs: [], // the full input record, kept for verification and ghosts later
     }));
-    this.race = { id: n.id, seed: n.seed, startAt: n.startAt, pot: n.pot, list, riders: new Map(list.map((x) => [x.id, x])), goAt: 0, done: false };
+    this.race = { id: n.id, seed: n.seed, startAt: n.startAt, pot: n.pot, podium: n.podium, list, riders: new Map(list.map((x) => [x.id, x])), goAt: 0, done: false };
     this.log('countdown', n.id, list.length, 'riders');
     for (const [id, c] of this.users) c.send('countdown', this.raceInfo(id));
   }
@@ -479,7 +479,7 @@ export class EnduranceRoom extends Room {
       res = await this.db.rpc('race_void', { p_race: r.id, p_results: results, p_reason: 'scripted win: ' + flagged.map(({ x }) => x.id).join(',') });
       res = { pot: res.pot, prize: 0, each: 0, house: 0, burned: 0, voided: 'scripted' };
       this.log('void', r.id, flagged.map(({ x }) => x.name).join(','));
-    } else res = await this.db.rpc('race_settle', { p_race: r.id, p_results: results });
+    } else res = await this.db.rpc(r.podium ? 'race_settle_podium' : 'race_settle', { p_race: r.id, p_results: results });
     // Bot review (DECISIONS 108): how human each winner's inputs looked, stored for a person
     // to check when flagged. Never changes the result; a failure to store is only logged.
     for (const { x } of rows.filter(({ place }) => place === 1)) {
@@ -497,7 +497,7 @@ export class EnduranceRoom extends Room {
       house: res.house || 0, // the fee to the house account; burned while none is set
       burned: res.burned,
       voided: res.voided || null,
-      standings: rows.map(({ x, place }) => ({ i: x.i, name: x.name, place, dist: Math.floor(x.dist), tick: x.alive ? x.sim.tick : x.deathTick, time: Math.round(((x.alive ? x.sim.tick : x.deathTick) / TICKS_PER_S) * 10) / 10, reason: x.alive ? (cut ? 'time up' : 'last alive') : x.reason })),
+      standings: rows.map(({ x, place }) => ({ i: x.i, name: x.name, place, payout: res.payouts && (res.payouts[x.id] ?? 0), dist: Math.floor(x.dist), tick: x.alive ? x.sim.tick : x.deathTick, time: Math.round(((x.alive ? x.sim.tick : x.deathTick) / TICKS_PER_S) * 10) / 10, reason: x.alive ? (cut ? 'time up' : 'last alive') : x.reason })),
     };
     this.log('result', r.id, JSON.stringify(msg.standings.map((s) => s.place + ':' + s.name + ':' + s.dist)));
     this.broadcast('results', msg);

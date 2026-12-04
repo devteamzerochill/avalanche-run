@@ -7,8 +7,12 @@ import { mulberry32 } from '../core/rng.js';
 import { biomeAt } from '../core/course.js';
 import { modelGeometry, modelTexture } from './model-data.js';
 import { PROP_MODELS } from './prop-models.js';
+import { TREE_MODELS } from './tree-models.js';
 
 const col = (hex) => new THREE.Color(hex);
+const TREES = ['tree0', 'tree1', 'tree2'];
+const TREE_GROUPS = ['treeGroup0', 'treeGroup1', 'treeGroup2'];
+const SCENERY_PINES = 240;
 
 // --- geometry helpers ---------------------------------------------------
 function paint(geo, fn) {
@@ -276,7 +280,15 @@ export class Props {
       const data = PROP_MODELS[source];
       add(name, modelGeometry(data), new THREE.MeshLambertMaterial({ map: modelTexture(data.map) }), count, 0, width);
     };
-    art('pine', 'pine', 90);
+    // The reverse faces carry the same upward normals as the front faces.
+    // Alpha testing keeps branch gaps clear and writes solid foliage to depth.
+    const foliage = new THREE.MeshLambertMaterial({ map: modelTexture(TREE_MODELS.map), alphaTest: 0.35 });
+    for (const [i, data] of TREE_MODELS.trees.entries()) add(TREES[i], modelGeometry(data), foliage, SCENERY_PINES + 90);
+    for (const [i, data] of TREE_MODELS.groups.entries()) {
+      const geo = modelGeometry(data);
+      geo.computeBoundingBox();
+      add(TREE_GROUPS[i], geo, foliage, SCENERY_PINES);
+    }
     art('boulder', 'rock', 70, 0.022);
     add('pillar', pillarGeo(), iceMat, 10, 0, 0.05);
     art('log', 'log', 40, 0.018);
@@ -382,11 +394,6 @@ export class Props {
     add('crevasse', flat, new THREE.ShaderMaterial({ uniforms: this.crevUniforms, vertexShader: CREV_VERT, fragmentShader: CREV_FRAG, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 8, 1);
 
     // Off-piste dressing.
-    const pineCards = PROP_MODELS.pine2.cards;
-    add('sPine', modelGeometry(pineCards), new THREE.MeshLambertMaterial({
-      map: modelTexture(pineCards.map), alphaTest: 0.35,
-    }), 240);
-    art('sPineNear', 'pine2', 240);
     art('sRock', 'cluster', 60);
     add('sSerac', seracGeo(), iceMat, 70, 0, 0.025);
     add('sSnowman', snowmanGeo(), lambert(), 26, 0, 0.021);
@@ -419,11 +426,28 @@ export class Props {
     const r = this.rng;
     const sideSign = r() < 0.5 ? -1 : 1;
     item.d = d;
-    item.yaw = r() * 6.28;
+    const turn = r();
+    item.yaw = turn * 6.28;
+    let keep = true;
     if (kind === 'sPine') {
       const nearRow = r() < 0.66;
       item.x = sideSign * (nearRow ? 10.8 + r() * 9 : 20 + r() * 48);
       item.s = (nearRow ? 0.9 : 1.15) + r() * 0.85;
+      item.group = !nearRow;
+      if (nearRow) {
+        item.batch = TREES[Math.floor(turn * TREES.length)];
+      } else {
+        // Each painted strip contains several trees. Keep one in five outer
+        // placements, using the original random draw so other props stay put.
+        const pick = turn * 5;
+        keep = pick < 1;
+        item.batch = TREE_GROUPS[Math.floor((pick % 1) * TREE_GROUPS.length)];
+        // Face uphill and toward the piste through the rider's approach.
+        item.yaw = -sideSign * (0.35 + (pick % 1) * 0.30);
+        const box = this.sets[item.batch].mesh.geometry.boundingBox;
+        const reach = Math.max(-box.min.x, box.max.x) * item.s * Math.cos(item.yaw);
+        item.x = sideSign * Math.max(Math.abs(item.x), CONFIG.lane.pisteHalf + 1 + reach);
+      }
     } else if (kind === 'sRock') {
       item.x = sideSign * (12.5 + r() * 40);
       item.s = 1.4 + r() * 4.5;
@@ -435,7 +459,7 @@ export class Props {
       item.x = sideSign * (12 + r() * 46);
       item.s = 1.6 + r() * 3.4;
     }
-    item.on = this.sceneryVisible(kind, d);
+    item.on = this.sceneryVisible(kind, d) && keep;
   }
 
   resetScenery(dist) {
@@ -443,7 +467,7 @@ export class Props {
     this.rng = mulberry32(99);
     for (const kind of Object.keys(this.scenery)) {
       const list = this.scenery[kind];
-      const max = this.sets[kind].max;
+      const max = kind === 'sPine' ? SCENERY_PINES : this.sets[kind].max;
       list.length = 0;
       for (let i = 0; i < max; i++) {
         const item = {};
@@ -464,18 +488,31 @@ export class Props {
         if (it.d < dist - 50) this.placeScenery(kind, it, it.d + span);
         if (!it.on) continue;
         const y = terrain.heightAt(it.x, it.d);
-        if (kind === 'sSnowman') {
-          this.put(kind, it.x, y - 0.1, -(it.d - dist), it.s, it.s, it.s, it.yaw);
-          continue;
-        }
-        const sink = kind === 'sPine' ? 0.15 : 0.3 * it.s;
         const z = dist - it.d;
-        // Distance from the piste edge is fixed for the life of each tree.
-        // Inner trees keep their 3D branches as the rider passes them.
-        const batch = kind === 'sPine' && Math.abs(it.x) < 11.8 ? 'sPineNear' : kind;
-        this.put(batch, it.x, y - sink, z, it.s, kind === 'sPine' ? it.s : it.s * 0.9, it.s, it.yaw);
+        if (kind === 'sPine' && it.group) this.putTreeGroup(it, z, y, terrain);
+        else if (kind === 'sPine') this.put(it.batch, it.x, y - 0.15, z, it.s, it.s, it.s, it.yaw);
+        else if (kind === 'sSnowman') this.put(kind, it.x, y - 0.1, z, it.s, it.s, it.s, it.yaw);
+        else this.put(kind, it.x, y - 0.3 * it.s, z, it.s, it.s * 0.9, it.s, it.yaw);
       }
     }
+  }
+
+  putTreeGroup(it, z, centerY, terrain) {
+    const set = this.sets[it.batch];
+    const { min, max } = set.mesh.geometry.boundingBox;
+    const c = Math.cos(it.yaw) * it.s;
+    const s = Math.sin(it.yaw) * it.s;
+    // Fit the wide bottom edge to the bank while keeping each trunk vertical.
+    const left = terrain.heightAt(it.x + c * min.x, it.d + s * min.x);
+    const right = terrain.heightAt(it.x + c * max.x, it.d + s * max.x);
+    const rise = (right - left) / (max.x - min.x);
+    // Seat the strip on curved ground between its ends as well.
+    const x1 = min.x * 0.5, x2 = max.x * 0.5;
+    const y1 = terrain.heightAt(it.x + c * x1, it.d + s * x1) - rise * x1;
+    const y2 = terrain.heightAt(it.x + c * x2, it.d + s * x2) - rise * x2;
+    const base = Math.min(centerY, left - rise * min.x, y1, y2) - 0.20;
+    this.m.set(c, 0, s, it.x, rise, it.s, 0, base, -s, 0, c, z, 0, 0, 0, 1);
+    set.mesh.setMatrixAt(set.n++, this.m);
   }
 
   // --- per frame ------------------------------------------------------------
@@ -513,7 +550,7 @@ export class Props {
         if (e.y < 1.6) this.put('shadow', e.x, y + 0.03, z, 1.1, 1, 1.1, 0);
       } else if (kind === 'pine') {
         const s = e.r / 1.1;
-        this.put('pine', e.x, y - 0.1, z, s, s, s, e.id * 1.7);
+        this.put(TREES[e.id % TREES.length], e.x, y - 0.1, z, s, s, s, e.id * 1.7);
         this.put('shadow', e.x + 0.5, y + 0.03, z - 0.4, e.r * 3.6, 1, e.r * 3.6, 0);
         if (this.colorblind) this.put('cross', e.x, y + 0.05, z, e.r * 2.6, 1, e.r * 2.6, 0);
       } else if (kind === 'boulder') {
@@ -591,7 +628,14 @@ export class Props {
       set.mesh.count = set.n;
       // An empty batch still costs a draw call: skip it.
       set.mesh.visible = set.n > 0;
-      set.mesh.instanceMatrix.needsUpdate = true;
+      // Only upload occupied slots. Tree variants share hazard and scenery
+      // capacity, and most of each instance buffer stays empty on a frame.
+      const matrices = set.mesh.instanceMatrix;
+      matrices.clearUpdateRanges();
+      if (set.n) {
+        matrices.addUpdateRange(0, set.n * matrices.itemSize);
+        matrices.needsUpdate = true;
+      }
     }
     for (const [hull, set] of this.outlines) (hull.count = set.n), (hull.visible = set.n > 0);
     outlineFog.uFog.value.copy(mood.fog);

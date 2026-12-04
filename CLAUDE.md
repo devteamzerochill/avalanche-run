@@ -44,11 +44,12 @@ Redeploys cost nothing extra: Colyseus Cloud bills per server plan per month (ch
   - `mobile/android/keystore.properties` and the keystore (the owner's);
   - for `/build-apps`: `npm install` in `mobile/`, the Android SDK and JDK 21 (see the skill's Windows notes).
 
-To regenerate the shipped models, extract the artist's two ZIPs and run these commands on macOS. Keep the environment's base maps beside `AREnvironment.fbx`.
+To regenerate the shipped models, extract the artist’s archives and run the commands below on macOS. Keep each FBX with its supplied textures. The tree converter uses the `cwebp` command-line encoder from libwebp.
 
 ```sh
 node tools/fox-model.mjs /path/to/AR_Fox.fbx
 node tools/scene-models.mjs /path/to/AR_Snowboard.fbx /path/to/AREnvironment.fbx
+node tools/tree-models.mjs /path/to/TreeGroup.fbx
 ```
 
 Build outputs in `dist/`:
@@ -85,7 +86,7 @@ The game is published at https://claude.ai/artifact/JnTQMKbipLCs5inWNdTe4D (vers
 ## Architecture in one breath
 
 - `src/core/`: deterministic sim (fixed 60 Hz, only + − × ÷ √, seed + inputs → replay). `course.js` plans a safe line first. `bot.js` has the test `Bot` and the `HumanBot` (reaction delay, spring finger, lazy carves, air tricks, `distracted`). Bump `CONFIG.version` if sim rules change. For drawing, `main.js` carries the rider forward by the part of a tick not yet simulated (`this.lead`); anything else drawn relative to `sim.dist` (ghosts, race riders) must add its own speed × `lead`, or it shakes against the rider.
-- `src/render/`: toon materials + inverted-hull ink outlines, GPU terrain, avalanche lobe, particles. `rider.js` solves the board and riding poses; `fox.js` turns the artist's skinned fox bones to the IK targets. `props.js` instances full pine meshes on the piste and along its inner verge. The outer scenery uses four intersecting planes textured from four views of the artist’s tree. Choose the tree representation by its position across the slope so it stays consistent as the rider approaches (DECISIONS 102).
+- `src/render/`: toon materials + inverted-hull ink outlines, GPU terrain, avalanche lobe, particles. `rider.js` solves the board and riding poses; `fox.js` turns the artist's skinned fox bones to the IK targets. `props.js` instances the artist’s three individual trees on the piste and inner verge and three forest groups farther out. Each placement keeps its assigned artwork as the rider approaches (DECISIONS 109).
 - `src/systems/`: audio (samples + synth SFX + procedural chiptune), save, meta, input, i18n (en/es/zh), perf, record, host (zerochill.com bridge).
 - `src/ui/`: DOM HUD and menus, `style.css`, `frame.js` (portrait frame: fixed 450×800 layout scaled to fit on screens wider than 9:16).
 

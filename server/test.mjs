@@ -197,7 +197,7 @@ const A = await rider('left', 'left', 'left Rider');
 const B = await rider('still', 'none');
 const C = await rider('cheat', 'cheat');
 const race2 = await checkIn([A, B, C]);
-const race2Pct = A.msgs.next.prizePct;
+const podiumRules = A.msgs.next.podium;
 await until(() => resultFor(A, race2), 60000, 'race 2 result');
 await wait(800);
 
@@ -230,7 +230,21 @@ await until(() => A.board && G.board, 5000, 'race board');
 H.room.send('rematch');
 await until(() => H.rematch, 5000, 'rematch');
 
+const duelWinner = await rider('duelLeft', 'left');
+const duelOther = await rider('duelStill', 'none');
+const duel = await checkIn([duelWinner, duelOther]);
+await until(() => resultFor(duelWinner, duel), 60000, 'duel result');
+await wait(800);
+
 const byName = (res, r) => res.standings.find((s) => s.name.startsWith(r.tag.toLowerCase()));
+
+test('a two-rider race pays the entire pool to first place with no fee', () => {
+  const res = resultFor(duelWinner, duel);
+  eq(res.standings.map((x) => x.payout).join('|'), '20|0');
+  eq(res.pot + '|' + res.prize + '|' + res.house + '|' + res.burned, '20|20|0|0');
+  eq(duelWinner.balance, 110);
+  eq(duelOther.balance, 90);
+});
 
 test('lobby quick chat: heard by the lobby only, unknown ids and spam dropped', () => {
   eq(chatSeen.L1.join(','), 'gl,e_fire', 'L1 hears its own phrase and the emote');
@@ -274,17 +288,18 @@ test('inputs ahead of server time are refused: the cheater is out', () => {
 
 test('riders see display names; the race record counts races, wins and Shards won', () => {
   eq(byName(resultFor(A, race2), A).name, 'left Rider');
-  eq(A.stats.races + '|' + A.stats.wins + '|' + A.stats.won, '1|1|27');
-  eq(B.stats.races + '|' + B.stats.wins + '|' + B.stats.won, '1|0|0');
+  eq(A.stats.races + '|' + A.stats.wins + '|' + A.stats.won, '1|1|15');
+  eq(B.stats.races + '|' + B.stats.wins + '|' + B.stats.won, '1|0|7');
 });
 
-test('payout: 90% of the pot to the winner, 10% burned while no house account is set', () => {
+test('payout: the podium shares 90%, with 10% burned while the house account is unset', () => {
   const res = resultFor(A, race2);
-  eq(race2Pct, 90, 'the race announces the prize share from the config');
+  eq(podiumRules, true, 'the race announces podium rules');
+  eq(res.standings.map((x) => x.payout).join('|'), '15|7|5');
   eq(res.pot + '|' + res.prize + '|' + res.house + '|' + res.burned, '30|27|0|3');
-  eq(A.balance, 117, 'winner: 100 - 10 + 27');
-  eq(B.balance, 90);
-  eq(C.balance, 90);
+  eq(A.balance, 105, 'winner: 100 - 10 + 15');
+  eq(B.balance, 97);
+  eq(C.balance, 95);
 });
 
 test('identical riders tie on tick and distance and split the prize; leaving counts as dying', () => {
@@ -293,10 +308,10 @@ test('identical riders tie on tick and distance and split the prize; leaving cou
   eq(byName(res, E).place, 1);
   eq(byName(res, F).place, 3);
   eq(byName(res, F).reason, 'left');
-  eq(res.each + '|' + res.prize + '|' + res.house + '|' + res.burned, '13|26|4|0', 'whole Shards: the odd one joins the house fee');
-  eq(D.balance, 103);
-  eq(E.balance, 103);
-  eq(houseAfter - houseBefore, 4, 'the house account was paid the fee');
+  eq(res.each + '|' + res.prize + '|' + res.house + '|' + res.burned, '11|27|3|0', 'rounding stays in the podium');
+  eq(D.balance, 101);
+  eq(E.balance, 101);
+  eq(houseAfter - houseBefore, 3, 'the house account was paid the fee');
 });
 
 test('a win that follows the bot is voided and every entry refunded', () => {
@@ -342,7 +357,7 @@ test('fair winners are judged and paid (no false call on the tie race)', () => {
 });
 
 test('race board: wins from settled races only, with my own row', () => {
-  eq(A.board.me.wins + '|' + A.board.me.won + '|' + A.board.me.name, '1|27|left Rider', 'the payout winner is on the board');
+  eq(A.board.me.wins + '|' + A.board.me.won + '|' + A.board.me.name, '1|15|left Rider', 'the payout winner is on the board');
   eq(G.board.me, null, 'the voided winner has no settled races');
   ok(A.board.top.length <= 8 && A.board.top.every((r, i, a) => !i || a[i - 1].wins >= r.wins), 'top 8, by wins');
 });

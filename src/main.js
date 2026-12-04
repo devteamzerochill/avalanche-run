@@ -36,6 +36,11 @@ const query = new URLSearchParams(location.search);
 const TEST = query.has('test');
 const AD = isAdBuild();
 const TEST_SEED = 20261115; // the prototype's fixed test seed
+// Outlined headings paint their stroke behind the letters (paint-order), which
+// Chromium honours on HTML text only from version 123. Older Android WebViews
+// would paint the stroke over the letters and turn them black (style.css .no-po).
+const chromium = /Chrome\/(\d+)/.exec(navigator.userAgent);
+if (chromium && +chromium[1] < 123) document.documentElement.classList.add('no-po');
 // Portrait lock: the web player keeps a 9:16 frame on wide screens and asks
 // phones held sideways to rotate. The playable ad keeps its landscape layout.
 const PORTRAIT = !!window.__PORTRAIT || query.has('portrait');
@@ -256,6 +261,10 @@ class Game {
     this.applySkin();
     this.ui.relabel();
     this.ui.showCta(hasCta());
+    if (live) live.onRiderName = () => {
+      if (this.state === 'title') this.ui.account();
+      if (this.ui.panelName === 'account') this.ui.renderPanel();
+    };
     this.host.on((type, m) => this.onHost(type, m));
     this.newSim();
     this.stage.blendMood(this.sim.biome.id, 0, true);
@@ -288,7 +297,6 @@ class Game {
       }
     });
     setInterval(() => {
-      if (this.state === 'title') this.ui.tickDaily();
       if (this.race) {
         if (this.state === 'title') this.ui.raceButton();
         if (this.ui.panelName === 'race' || this.ui.panelName === 'lobby') this.ui.raceTick();
@@ -632,7 +640,7 @@ class Game {
       if (riding) this.finishRace();
       this.stopSpectate();
       const won = mine && mine.place === 1 && !m.voided;
-      if (won) this.celebrate(m.each);
+      if (won) this.celebrate(mine.payout ?? m.each);
       else this.audio.play('tally');
       // Just stopped: the end state opens the panel after the celebration.
       if (this.state === 'end' && !this.raceMode.shown && !riding) {
@@ -1148,6 +1156,7 @@ class Game {
         const r = this.drawRacer(k++, n.looks && n.looks[i], { mode: 'idle', x: s.x - mine.x, y: terrain.groundStep(sim.dist + dz), z: -dz, v: 0, air: false, grab: false, riding: false, fade: false, dim, hop: this.hop(i) }, visDt);
         this.tagFor(tags, r.rider, this.sayTag(i, n.names[i]), dz, false);
       }
+      this.tagFor(tags, this.rider, this.sayTag(n.me, t('lobby.you', { name: n.names[n.me] })), 0, false);
     }
     this.racers.end();
     this.ui.raceTags(tags);
@@ -1285,7 +1294,11 @@ class Game {
       }
     }
     if (this.state === 'title') this.ui.refreshTitle();
-    if (this.ui.panelName === 'ranks' || ((type === 'profile' || type === 'item_result') && ['shop', 'missions'].includes(this.ui.panelName))) this.ui.renderPanel();
+    const panel = this.ui.panelName;
+    if (panel === 'ranks' ||
+        (['shop', 'missions'].includes(panel) && (type === 'profile' || type === 'item_result')) ||
+        (panel === 'missions' && type === 'bars') ||
+        (panel === 'account' && this.host.live?.session && ['profile', 'daily_best', 'bars'].includes(type))) this.ui.renderPanel();
     if (this.ui.endShown) this.ui.online(this.attempt);
     if (type === 'submit_result' && this.ui.endShown) this.ui.offerDouble();
     if (type === 'submit_result' && this.attempt && this.attempt.status === 'counted' && this.attempt.result) {
@@ -2168,7 +2181,7 @@ class Game {
     // HUD.
     if (this.state === 'play' || this.state === 'count') {
       const comboLeft = sim.combo > 0 ? clamp(1 - (sim.t - sim.comboT) / CONFIG.score.comboWindow, 0, 1) : 0;
-      this.ui.hud(sim.score, sim.stats.flakes, Math.round(sim.v * 3.6), sim.danger, sim.combo, comboLeft);
+      this.ui.hud(sim.score, Math.floor(simDist), sim.stats.flakes, Math.round(sim.v * 3.6), sim.danger, sim.combo, comboLeft);
       const bigAir = sim.air && sim.phase === 'ride' && (sim.grab || sim.airKind !== 'jump');
       if (bigAir) {
         const left = sim.timeToLand();

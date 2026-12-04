@@ -21,7 +21,7 @@ b{font-weight:800}
 .hud-tl{position:absolute;left:calc(env(safe-area-inset-left,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 10px);text-shadow:0 2px 8px rgba(12,28,53,.55)}
 .dist{font-size:calc(46px*var(--s));font-weight:900;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .dist small{font-size:.45em;margin-left:3px;opacity:.85}
-.sub{display:flex;gap:12px;margin-top:4px;font-size:calc(14px*var(--s));font-weight:700;font-variant-numeric:tabular-nums}
+.sub{display:flex;gap:calc(5px*var(--s));margin-top:4px;font-size:calc(14px*var(--s));font-weight:700;font-variant-numeric:tabular-nums}
 .sub .flk{color:var(--reward)}
 .sub .kmh{opacity:.9}
 .icon-btn{position:absolute;right:calc(env(safe-area-inset-right,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 10px);width:calc(44px*var(--s));height:calc(44px*var(--s));
@@ -102,8 +102,9 @@ body.tapsteer #jumpBtn{display:block}
 @keyframes breathe{50%{filter:brightness(1.15);transform:scale(1.03)}}
 .btn.ghost{background:none;border-color:transparent;opacity:.8}
 .btn.cta{background:var(--reward);border-color:#fff;color:#0c1c35;min-width:calc(200px*var(--s))}
-.nav{display:flex;gap:calc(6px*var(--s));animation:rise .5s .26s both}
-.nav button{position:relative;width:calc(64px*var(--s));padding:8px 2px 6px;border-radius:14px;background:rgba(12,28,53,.62);display:flex;flex-direction:column;align-items:center;gap:3px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#title{--nav-button-width:calc(64px*var(--s));--nav-gap:calc(6px*var(--s))}
+.nav{display:flex;gap:var(--nav-gap);animation:rise .5s .26s both}
+.nav button{position:relative;width:var(--nav-button-width);padding:8px 2px 6px;border-radius:14px;background:rgba(12,28,53,.62);display:flex;flex-direction:column;align-items:center;gap:3px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .nav button:active{transform:scale(.93)}
 .nav i{font-style:normal;font-size:calc(22px*var(--s));line-height:1}
 .nav span{font-size:calc(9.5px*var(--s));font-weight:800;letter-spacing:.2px;white-space:nowrap}
@@ -224,7 +225,8 @@ body.tapsteer #jumpBtn{display:block}
   body:not(.portrait-lock) .title-top{position:fixed;left:auto;right:14px;width:auto}
   body:not(.portrait-lock) .tag{font-size:calc(12px*var(--s))}
   body:not(.portrait-lock) .btn.big{min-height:calc(50px*var(--s));font-size:calc(22px*var(--s))}
-  body:not(.portrait-lock) .nav button{width:calc(58px*var(--s));padding:6px 2px 5px}
+  body:not(.portrait-lock) #title{--nav-button-width:calc(58px*var(--s))}
+  body:not(.portrait-lock) .nav button{padding:6px 2px 5px}
   body:not(.portrait-lock) #banner{top:16%}
   body:not(.portrait-lock) #bannerBig{font-size:calc(40px*var(--s))}
   body:not(.portrait-lock) #meter{height:calc(42*var(--vh))}
@@ -254,7 +256,7 @@ body.q-low *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importa
 .dist{color:#fff;font-size:calc(52px*var(--s))}
 .dist small{color:var(--reward)}
 .sub{font-size:calc(16px*var(--s));font-style:italic;font-weight:900}
-.sub .flk,.sub .kmh{background:var(--ink);padding:3px 10px;border-radius:999px;transform:skewX(-10deg);border:2px solid rgba(255,255,255,.85)}
+.sub>span{white-space:nowrap;background:var(--ink);padding:3px calc(7px*var(--s));border-radius:999px;transform:skewX(-10deg);border:2px solid rgba(255,255,255,.85)}
 .sub .kmh{color:var(--accent)}
 #logo1{color:#fff;transform:rotate(-4deg) skewX(-6deg)}
 #logo2{color:var(--reward);transform:rotate(-4deg) skewX(-6deg);-webkit-text-stroke-width:calc(8px*var(--s));text-shadow:0 calc(7px*var(--s)) 0 var(--ink)}
@@ -347,7 +349,7 @@ body.q-low *{backdrop-filter:none!important;-webkit-backdrop-filter:none!importa
 #mirror b{border-width:2px}
 #meter{border-width:2px;box-shadow:0 0 0 1.5px #fff}
 #ring i{border-width:5px;box-shadow:0 0 0 1.5px var(--ink)}
-.sub .flk,.sub .kmh,.chip,.bests div,.nav button{border-width:1.5px}
+.sub>span,.chip,.bests div,.nav button{border-width:1.5px}
 
 /* ---------- logo ---------- */
 .logo{line-height:0;top:calc(env(safe-area-inset-top,0px) + 7%)}
@@ -647,13 +649,10 @@ body.portrait-lock.framed #app{inset:auto;left:50%;top:50%;width:450px;height:80
 }
 @keyframes rotphone{0%,20%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
 /* Narrow phones: the daily chip gives way to the flake counter instead of pushing it off screen. */
-.title-top .chip:not(.gold){min-width:0;overflow:hidden;text-overflow:ellipsis}
 .title-top .chip.gold{flex:none}
 
 /* zerochill.com online data: Daily Reward bar, save status, real leaderboard */
 .daily-reward{width:min(calc(300px*var(--s)),88%);padding:7px 10px 8px;border-radius:12px;background:rgba(12,28,53,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:rise .5s .15s both}
-.daily-reward .dr-top{display:flex;justify-content:space-between;gap:8px;font-size:calc(11px*var(--s));font-weight:800}
-.daily-reward .dr-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .daily-reward .dr-xp{opacity:.85;white-space:nowrap}
 .daily-reward .bar{margin-top:5px;height:6px}
 .daily-reward.cleared .bar i{background:var(--good)}
@@ -674,7 +673,6 @@ body.portrait-lock.framed #app{inset:auto;left:50%;top:50%;width:450px;height:80
 body.reduced .daily-reward,body.reduced .online.saving .ol-line span{animation:none}
 
 /* live test mode: sign-in to the real backend */
-.acct{font-size:calc(11px*var(--s));font-weight:800;padding:5px 12px;border-radius:999px;background:rgba(12,28,53,.62);border:1.5px solid rgba(255,255,255,.6);max-width:88%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acct-form{display:flex;flex-direction:column;gap:10px}
 .note a{color:inherit;font-weight:800;text-decoration:underline}
 .acct-form label{display:flex;flex-direction:column;gap:4px;text-align:left;font-size:calc(12px*var(--s));font-weight:800}
@@ -683,7 +681,6 @@ body.reduced .daily-reward,body.reduced .online.saving .ol-line span{animation:n
 .note.err{color:var(--danger);opacity:1;min-height:1em}
 
 /* Endurance race */
-.acct.race{margin-top:6px;border-color:var(--reward,#ffd21e)}
 .lb .who small{display:block;opacity:.7;font-weight:600}
 #raceTags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 /* Endurance race panel */
@@ -808,12 +805,15 @@ body.reduced .pod,body.reduced .race-hero.won .clock{animation:none}
 .race-hero.won{background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--reward) 40%,transparent),color-mix(in srgb,var(--reward) 6%,transparent) 70%);box-shadow:0 0 24px color-mix(in srgb,var(--reward) 35%,transparent)}
 /* Races can't be paused: the button goes and the place card takes its corner. */
 #hud.racing #pauseBtn{display:none}
+#hud.racing .hud-tl{right:calc(env(safe-area-inset-right,0px) + 20px + 150px*var(--s))}
+#hud.racing .sub{flex-wrap:wrap;font-size:calc(14px*var(--s));row-gap:2px}
 #hud.racing .race-hud{right:calc(env(safe-area-inset-right,0px) + 12px)}
 /* Title: with races on, two panels side by side, each with its own
    background: Solo (best today, PLAY) and the race (countdown, CHECK IN).
    Without races, PLAY stands alone as before. */
 .play-card{display:flex;justify-content:center;align-items:stretch;gap:calc(8px*var(--s))}
-body.has-race .play-card{width:min(calc(92*var(--vw)),410px)}
+/* The five footer buttons and four gaps align the quest, race cards and navigation. */
+body.has-race :is(.todays-bar,.play-card,.nav){width:calc(5*var(--nav-button-width) + 4*var(--nav-gap));max-width:100%}
 .pc{display:flex;flex-direction:column;align-items:center}
 body:not(.has-race) .pc-solo .pc-head,body:not(.has-race) .pc-solo .pc-mid{display:none}
 body.has-race .pc{flex:1 1 0;min-width:0;gap:calc(6px*var(--s));padding:calc(9px*var(--s)) calc(8px*var(--s)) calc(9px*var(--s));border-radius:18px;box-shadow:0 6px 0 rgba(12,28,53,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:rise .5s .12s both}
@@ -859,9 +859,42 @@ body.reduced .pc,body.reduced .rc-live::before,body.reduced .pc-race.soon .rc-cl
 #title{gap:calc(14px*var(--s))}
 .lg-art{width:min(calc(80*var(--vw)),calc(370px*var(--s)))}
 .title-top{justify-content:flex-start;align-items:center}
-.title-top .acct{margin-left:auto;max-width:none;padding:5px 10px;font-size:calc(12px*var(--s));line-height:1.2;cursor:pointer}
-.title-top .acct.in{padding:5px 9px}
-.title-top .acct.hidden+.chip.gold{margin-left:auto}
+.title-top .rider-pass.hidden+.chip.gold{margin-left:auto}
+.rider-pass,.todays-bar,.rider-identity,#panelBody>.daily-reward{
+  --edge:var(--accent);
+  background-color:var(--ink);
+  background-image:linear-gradient(125deg,color-mix(in srgb,var(--edge) 25%,transparent),transparent 55%);
+  border:2px solid color-mix(in srgb,var(--edge) 78%,var(--ink));
+  border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 0 rgba(12,28,53,.55);
+  color:#fff;text-align:left
+}
+.rider-pass,.todays-bar,.rider-identity,.dr-top{display:flex;align-items:center;gap:calc(9px*var(--s))}
+.rider-pass,.todays-bar{min-height:44px}
+.rider-pass:active,.todays-bar:active{transform:translateY(2px)}
+.rider-pass:focus-visible,.todays-bar:focus-visible{outline:3px solid white;outline-offset:2px}
+.title-top .rider-pass{flex:0 1 calc(188px*var(--s));min-width:0;margin-right:auto;padding:3px 11px 3px 4px}
+.fox-badge{display:block;flex:none;object-fit:contain;background:var(--ink);border:1px solid var(--accent);border-radius:10px;padding:2px}
+.rider-pass .fox-badge{width:calc(35px*var(--s));height:calc(35px*var(--s))}
+.pass-copy{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.card-kicker{display:block;color:var(--edge,var(--accent));font-size:calc(10px*var(--s));font-weight:900;letter-spacing:1px;line-height:1.1;text-transform:uppercase}
+.pass-copy strong{max-width:100%;font-size:calc(18px*var(--s));font-style:italic;font-weight:900;line-height:1.12;text-shadow:0 2px 0 var(--ink)}
+.rider-pass strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.card-arrow{width:7px;height:7px;flex:none;border:solid var(--edge);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.todays-bar{--edge:var(--reward);width:min(calc(92*var(--vw)),410px);padding:5px 14px 5px 8px}
+.quest-flag{position:relative;display:inline-block;flex:none;width:calc(32px*var(--s));height:calc(32px*var(--s));border-radius:8px;background:var(--edge,var(--reward));color:var(--ink);transform:skewX(-6deg)}
+.quest-flag::before,.quest-flag::after{content:"";position:absolute;background:currentColor;left:28%}
+.quest-flag::before{top:24%;width:8%;height:55%}
+.quest-flag::after{top:24%;width:46%;height:36%;clip-path:polygon(0 0,100% 0,77% 48%,100% 100%,0 100%)}
+.quest-status{flex:none;font-size:calc(11px*var(--s));font-weight:900;color:var(--good)}
+.quest-status:empty{display:none}
+.todays-bar.cleared,.daily-reward.cleared{--edge:var(--good)}
+.rider-identity{padding:calc(14px*var(--s))}
+.rider-identity .fox-badge{width:calc(58px*var(--s));height:calc(58px*var(--s))}
+.rider-identity strong{font-size:calc(24px*var(--s));overflow-wrap:anywhere}
+.rider-email{max-width:100%;overflow-wrap:anywhere;font-size:calc(12px*var(--s));font-weight:650}
+#panelBody .profile-stats{grid-template-columns:repeat(2,minmax(0,1fr));text-align:center}
+.profile-stats span{text-transform:uppercase}
+.profile-stats b{font-size:calc(26px*var(--s))}
 #title .bests{gap:0;padding:5px 4px;border-radius:16px;border-radius:999px;background:var(--ink);border:1.5px solid rgba(255,255,255,.85);box-shadow:0 4px 0 rgba(20,24,42,.45);animation:rise .5s .1s both}
 #title .bests div{min-width:0;padding:0 14px;background:none;border:0;border-radius:0;box-shadow:none;transform:none;display:flex;flex-direction:column;align-items:center;line-height:1.15;animation:none}
 #title .bests div+div{border-left:1.5px solid rgba(255,255,255,.25)}
@@ -870,11 +903,11 @@ body.reduced .pc,body.reduced .rc-live::before,body.reduced .pc-race.soon .rc-cl
 .nav-bar{position:absolute;left:9px;right:9px;bottom:3px;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}
 .nav-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--reward)}
 .nav-bar.cleared i{background:var(--good)}
-/* In the Missions panel the reward strip is a row like the missions under it,
-   not a dark box that reads as part of the header. */
-#panelBody>.daily-reward{width:auto;padding:12px;border-radius:14px;background:rgba(255,255,255,.07);backdrop-filter:none;-webkit-backdrop-filter:none}
-#panelBody>.daily-reward .dr-top{font-size:calc(13px*var(--s))}
-#panelBody>.daily-reward .bar{margin-top:8px}
+#panelBody>.daily-reward{--edge:var(--reward);width:auto;padding:10px 12px;backdrop-filter:none;-webkit-backdrop-filter:none}
+#panelBody>.daily-reward.cleared{--edge:var(--good)}
+#panelBody>.daily-reward .dr-top{justify-content:flex-start}
+#panelBody>.daily-reward .dr-xp{margin:8px 0 4px;text-align:right;font-size:calc(11px*var(--s));font-weight:800}
+#panelBody>.daily-reward .bar{margin:0;background:rgba(255,255,255,.2)}
 body.reduced #title .bests{animation:none}
 /* On the title, toasts drop in under the top bar instead of over the nav. */
 #title:not(.out)~#toasts{top:calc(env(safe-area-inset-top,0px) + 58px);bottom:auto}
@@ -1145,3 +1178,6 @@ body.reduced .tp-card,body.reduced .nav-promo{animation:none}
 .rh-card{position:relative}
 .rh-card .net{position:absolute;top:6px;right:8px;margin:0}
 body.reduced .net.q-bad{animation:none}
+/* Chromium before 123 ignores paint-order on HTML text: draw the outline with shadows instead (main.js). */
+html.no-po *{-webkit-text-stroke-width:0!important}
+html.no-po :is(.dist,#bannerBig,#bannerSmall,#logo1,#logo2,.end-card h2,.end-score b,.card h2,#meter span,.newbest,.zname,.race-hero .clock,.pod i,.pc-head b,.pc-mid>b,.rc-clock,.tp-card small){text-shadow:-1.5px -1.5px 0 var(--ink),1.5px -1.5px 0 var(--ink),-1.5px 1.5px 0 var(--ink),1.5px 1.5px 0 var(--ink),0 calc(3px*var(--s)) 0 var(--ink)}
