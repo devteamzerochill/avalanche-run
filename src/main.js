@@ -580,7 +580,17 @@ class Game {
     }
     if (retry && this.race.status === 'error') this.race.status = 'idle';
     if (this.race.status !== 'idle') return;
-    this.race.connect(() => (live ? live.fresh().then((ok) => (ok && live.session ? live.session.access_token : null)) : this.host.raceToken()));
+    // Still signed in but the token couldn't be renewed (slow or no network): an error the
+    // race client retries, not the null that means signed out (which stops retrying).
+    this.race.connect(() =>
+      live
+        ? live.fresh().then((ok) => {
+            if (ok && live.session) return live.session.access_token;
+            if (live.session) throw new Error('could not renew the sign-in');
+            return null;
+          })
+        : this.host.raceToken()
+    );
   }
 
   onRace(type, m) {
@@ -738,7 +748,9 @@ class Game {
   // and gap to the leader (or lead over the next) in the HUD.
   raceStanding(m) {
     const q = this.raceMode;
-    for (const [i, , , , flags] of m.r) {
+    // Every rider's latest row: far riders arrive a few times a second, near ones every update.
+    const rows = this.race.allRows();
+    for (const [i, , , , flags] of rows) {
       const alive = !!(flags & 1);
       if (q.alive.get(i) && !alive && i !== q.me && (this.state === 'play' || this.state === 'spectate')) this.ui.callout(t('race.isOut', { name: this.race.nameOf(i) }), 'bad race-out');
       q.alive.set(i, alive);
@@ -746,14 +758,14 @@ class Game {
     if (this.state !== 'play') return;
     // The server ruled this rider out (dropped, out of sync) while this phone
     // still rides: the server's call stands, so stop here too.
-    const own = m.r.find((r) => r[0] === q.me);
+    const own = rows.find((r) => r[0] === q.me);
     if (own && !(own[4] & 1) && this.sim.phase === 'ride') {
       q.outDist = Math.floor(own[1]);
       return this.finishRace();
     }
     const mine = this.sim.dist;
     this.raceProject();
-    const list = m.r.filter((r) => r[0] !== q.me && r[4] & 1).map((r) => ({ id: r[0], name: this.race.nameOf(r[0]), d: q.ghosts.has(r[0]) ? q.ghosts.get(r[0]).show : r[1] }));
+    const list = rows.filter((r) => r[0] !== q.me && r[4] & 1).map((r) => ({ id: r[0], name: this.race.nameOf(r[0]), d: q.ghosts.has(r[0]) ? q.ghosts.get(r[0]).show : r[1] }));
     const others = list.map((r) => r.d);
     const place = 1 + others.filter((d) => d > mine).length;
     const best = others.length ? Math.max(...others) : null;

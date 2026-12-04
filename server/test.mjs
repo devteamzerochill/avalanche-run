@@ -21,7 +21,8 @@ const PORT = 2599;
 const RAMP = { from: 3, rate: 4 }; // races end within seconds
 const logs = [];
 // A flat grid (everyone starts at 0, 0) keeps riders comparable until section 6.
-await startRaceServer({ port: PORT, cycleSeconds: 20, lockSeconds: 3, ramp: RAMP, grid: { perRow: 99, lane: 0, row: 0 }, log: (...a) => logs.push(a.join(' ')) });
+// nearRiders 1: in a race of 3 or more, a rider hears about one other rider between full snapshots.
+await startRaceServer({ port: PORT, cycleSeconds: 20, lockSeconds: 3, ramp: RAMP, grid: { perRow: 99, lane: 0, row: 0 }, nearRiders: 1, farEvery: 5, log: (...a) => logs.push(a.join(' ')) });
 
 const LOCAL = CONFIG.online.local;
 async function signUp(tag, displayName) {
@@ -63,7 +64,8 @@ async function rider(tag, brain, displayName) {
   room.onMessage('results', (m) => me.results.push(m));
   room.onMessage('board', (m) => (me.board = m));
   room.onMessage('rematch', (m) => (me.rematch = m));
-  room.onMessage('riders', () => {});
+  me.riderRows = [];
+  room.onMessage('riders', (m) => me.riderRows.push(m.r.length));
   me.chat = [];
   room.onMessage('chat', (m) => me.chat.push(m));
   room.onMessage('countdown', (m) => {
@@ -137,6 +139,18 @@ const checkIn = async (riders) => {
   return riders[0].msgs.next.id;
 };
 const resultFor = (r, id) => r.results.find((x) => x.race === id);
+
+// --- weak networks: lighter updates, grace from the rider's ping. Runs first: placed after
+// section 9, its new riders received no room messages at all (also on the previous server code).
+// Cause not found; 28 riders in one process against a local race server all hear replies.
+const W1 = await rider('lightA', 'left');
+const W2 = await rider('lightB', 'none');
+const W3 = await rider('lightC', 'none');
+W1.room.send('net', { ms: 900 }); // accepted quietly
+const race12 = await checkIn([W1, W2, W3]);
+await until(() => resultFor(W1, race12), 60000, 'light updates race result');
+const sizes = W1.riderRows.slice();
+const grace = (ping) => EnduranceRoom.prototype.graceTicks.call({ dropTicks: 180, pings: new Map(ping == null ? [] : [['a', ping]]) }, { id: 'a' });
 
 // --- 0. the lobby: quick chat, leaving with a refund, checking in again ------------
 const L1 = await rider('lobbyA', 'none', 'lobby A');
@@ -626,6 +640,21 @@ test('bot review: a checked solo run is scored and stored', () => {
 test('bot review: a home-made bot that jumps on a timer is flagged; the game\'s own bot is not', () => {
   ok(homemade.every((h) => h.flagged && h.reasons.includes('leadSd')), JSON.stringify(homemade.map((h) => [h.metrics.jumps, h.metrics.leadSd, h.reasons])));
   ok(shipped.every((h) => !h.flagged), JSON.stringify(shipped.map((h) => h.reasons)));
+});
+
+test('a rider hears about their nearest riders every update and everyone every 5th', () => {
+  ok(sizes.length >= 10, 'updates received: ' + sizes.length);
+  ok(sizes.includes(2), 'between full updates: themselves and the nearest rider');
+  ok(sizes.includes(3), 'full updates: all three');
+  ok(sizes.filter((n) => n === 3).length < sizes.length / 2, 'full updates are the minority: ' + sizes.join(','));
+  eq(byName(resultFor(W1, race12), W1).place, 1, 'the race still ends normally');
+});
+
+test('the input grace follows the rider\'s ping: 3 s, plus twice the ping, at most 6 s', () => {
+  eq(grace(null), 180, 'no ping reported');
+  eq(grace(100), 192);
+  eq(grace(1000), 300, '1 s round trip: 5 s');
+  eq(grace(4000), 360, 'capped at 6 s');
 });
 
 const failed = report();
