@@ -398,7 +398,8 @@ body.reduced .lg-puff,body.reduced .lg-streak{animation:none}
 #title .title-top,#title .logo{position:absolute}
 .logo{animation:logoin .9s cubic-bezier(.2,1.5,.4,1) both,logobob 3.2s 1s ease-in-out infinite}
 @keyframes logoin{0%{transform:translateY(-70%) scale(.5) rotate(-12deg);opacity:0}100%{transform:none;opacity:1}}
-@keyframes logobob{50%{transform:translateY(-7px) rotate(.8deg)}}
+/* A translation-only bob keeps the layered logo smooth on older Android WebViews. */
+@keyframes logobob{from,to{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7px,0)}}
 .tag{animation:slideR .5s .1s both}
 .bests div:nth-child(1){animation:slideL .5s .15s both}
 .bests div:nth-child(2){animation:popin .5s .22s both}
