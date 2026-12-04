@@ -8,6 +8,7 @@ import { dailySeed, utcDay, mulberry32, hashString } from '../src/core/rng.js';
 import { validateCourse } from './validator.mjs';
 import { runMetaTests, proofOfPlayCheck } from './meta.mjs';
 import { runCatalogTests } from './catalog.mjs';
+import { Purchases } from '../src/systems/purchases.js';
 
 const dt = CONFIG.tick;
 const strip = (list) => list.map((e) => [e.kind, +e.x.toFixed(4), +e.d.toFixed(4), e.r || 0, e.hw || 0, e.hd || 0, e.y || 0]);
@@ -592,6 +593,21 @@ try {
 }
 test('proof of play: honest run verifies; inflated score, wrong seed, wrong version are rejected', () => {
   if (popError) throw new Error(popError);
+});
+// Apple returns appAccountToken in capitals; the backend's account_token is lowercase.
+const sent = [];
+const shop = new Purchases();
+shop.token = '0d0a8f7f-9e86-4da8-b5d1-145e1085f535';
+shop.p = { getUnfinishedTransactions: async () => ({ transactions: [
+  { productIdentifier: CONFIG.store.noAds.id, appAccountToken: '0D0A8F7F-9E86-4DA8-B5D1-145E1085F535' },
+  { productIdentifier: CONFIG.store.noAds.id, appAccountToken: '11111111-2222-4333-8444-555555555555' },
+] }) };
+shop.deliver = async (t) => (sent.push(t.appAccountToken), { ok: true });
+await shop.recover({ session: {} });
+test('purchase recovery: sends this account\'s purchase whatever the letter case, skips other accounts', () => {
+  if (!CONFIG.store.api) return 'skipped: no purchase route';
+  eq(sent.length, 1, 'purchases sent');
+  eq(sent[0], '0D0A8F7F-9E86-4DA8-B5D1-145E1085F535', 'sent purchase');
 });
 const failed = report();
 process.exit(failed ? 1 : 0);

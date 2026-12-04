@@ -25,12 +25,12 @@
   <div id="hud" class="off">
     <div class="hud-tl">
       <div class="dist"><span id="distNum">0</span><small data-i18n="unit.pts">pts</small></div>
-      <div class="sub"><span class="flk">❄ <b id="hudFlakes">0</b></span><span class="kmh"><b id="hudSpeed">0</b> <span data-i18n="hud.kmh"></span></span></div>
+      <div class="sub"><span class="metres"><b id="hudMetres">0</b> <span data-i18n="unit.metres">m</span></span><span class="flk">❄ <b id="hudFlakes">0</b></span><span class="kmh"><b id="hudSpeed">0</b> <span data-i18n="hud.kmh"></span></span></div>
     </div>
     <button id="practiceSkip" class="chip hidden" data-ui><b id="practiceCount"></b> · <span data-i18n="ft.skip"></span></button>
     <button id="pauseBtn" class="icon-btn" data-ui aria-label="Pause" data-label="ui.pause"><i></i><i></i></button>
     <div id="raceHud" class="race-hud hidden">
-      <div class="rh-card"><b id="rhPlace">#1</b><div class="rh-side"><span id="rhLeft"></span><span id="rhGap"></span></div></div>
+      <div class="rh-card"><span class="net" data-net aria-hidden="true"><i></i><i></i><i></i></span><b id="rhPlace">#1</b><div class="rh-side"><span id="rhLeft"></span><span id="rhGap"></span></div></div>
       <div class="rh-strip" id="rhStrip"><i class="me"></i></div>
       <div class="rh-near"><span id="rhAhead"></span><span id="rhBehind"></span></div>
     </div>
@@ -54,8 +54,11 @@
   <div id="title" class="screen">
     <div class="tband" aria-hidden="true"><i></i></div>
     <div class="title-top">
-      <div class="chip" id="tDaily"></div>
-      <button id="tAccount" class="chip acct hidden" data-ui></button>
+      <button id="tAccount" class="rider-pass hidden" data-ui>
+        <img id="tAccountFox" class="fox-badge" width="38" height="38" alt="">
+        <span class="pass-copy"><span id="tAccountLabel" class="card-kicker"></span><strong id="tAccountName"></strong></span>
+        <i class="card-arrow" aria-hidden="true"></i>
+      </button>
       <div class="chip gold shards hidden" id="tShardsChip">💎 <b id="tShards">0</b></div>
       <div class="chip gold">❄ <b id="tFlakes">0</b></div>
     </div>
@@ -128,6 +131,11 @@
       <div><b id="tBest">0</b><span data-i18n="title.best"></span></div>
       <div><b id="tStreak">1</b><span id="tStreakLabel"></span></div>
     </div>
+    <button id="tTodaysBar" class="todays-bar hidden" data-ui data-panel="missions">
+      <i class="quest-flag" aria-hidden="true"></i>
+      <span class="pass-copy"><span class="card-kicker" data-i18n="reward.todaysBar"></span><strong id="tBarTarget"></strong></span>
+      <span class="quest-status" id="tBarStatus"></span><i class="card-arrow" aria-hidden="true"></i>
+    </button>
     <div id="tPlay" class="play-card">
       <div class="pc pc-solo">
         <div class="pc-head"><b data-i18n="title.solo"></b></div>

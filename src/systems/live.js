@@ -15,6 +15,25 @@ const store = () => (APP ? localStorage : sessionStorage);
 const SSO_PENDING_KEY = 'avalanche-run-sso-pending'; // verifier and state while the player is in the browser
 const SSO_SCOPE = 'openid email profile offline_access';
 const RETRY_DELAYS = [700, 1400, 2800, 5600]; // the website's helper: five attempts in all
+// A request that hasn't answered in this long is given up, so the retries above can run.
+// Weak mobile data often stalls a request instead of failing it, which used to hang it forever.
+const TIMEOUT_MS = 12000;
+// Scores that couldn't be sent (no connection) wait here on the phone and go out once it's
+// back. Only until the end of their UTC day: the board files a score by when it arrives.
+const UNSENT_KEY = 'avalanche-run-unsent';
+
+// Renewing a session gets far longer: Zero Chill sign-in retires the old refresh token on
+// every renewal, so giving up on one the server completed would strand the player with a
+// spent token (and a reused one can end the session). Measured 6 s and over 12 s on an iPhone.
+const RENEW_TIMEOUT_MS = 45000;
+
+// AbortSignal.timeout is missing before iOS 16 (the app supports iOS 15).
+function timeout(ms = TIMEOUT_MS) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -80,8 +99,12 @@ export class LiveBackend {
     this.session = this.loadSession();
     this.runs = new Map(); // attempt -> server run id
     this.startSeq = 0;
+    this.sending = new Set(); // keys of scores being sent right now
     this.sso = APP && target.sso && plugins().Browser && plugins().App ? target.sso : null;
     if (this.sso) this.listenSso();
+    // Back online, or back in the app: send what's waiting.
+    if (typeof window !== 'undefined') window.addEventListener('online', () => this.flushUnsent());
+    if (plugins().App) plugins().App.addListener('resume', () => this.flushUnsent());
   }
 
   // --- session ---------------------------------------------------------------
@@ -95,8 +118,10 @@ export class LiveBackend {
   }
 
   saveSession(s) {
+    const previousId = this.session?.user?.id;
     // kind 'oauth': from Zero Chill sign-in, refreshed at the OAuth token endpoint.
     this.session = s && s.access_token ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600), user: s.user ? { id: s.user.id, email: s.user.email } : null, kind: s.kind || 'password' } : null;
+    if (previousId !== this.session?.user?.id) this.nameLookup = null;
     try {
       if (this.session) store().setItem(SESSION_KEY, JSON.stringify(this.session));
       else store().removeItem(SESSION_KEY);
@@ -112,6 +137,7 @@ export class LiveBackend {
   async auth(grant, body) {
     const res = await fetch(this.url + '/auth/v1/token?grant_type=' + grant, {
       method: 'POST',
+      signal: timeout(grant === 'refresh_token' ? RENEW_TIMEOUT_MS : TIMEOUT_MS),
       headers: { 'Content-Type': 'application/json', apikey: this.key },
       body: JSON.stringify(body),
     });
@@ -124,6 +150,7 @@ export class LiveBackend {
   async oauthToken(params) {
     const res = await fetch(this.url + '/auth/v1/oauth/token', {
       method: 'POST',
+      signal: timeout(params.grant_type === 'refresh_token' ? RENEW_TIMEOUT_MS : TIMEOUT_MS),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', apikey: this.key },
       body: new URLSearchParams(params).toString(),
     });
@@ -136,6 +163,8 @@ export class LiveBackend {
   // back through the app link with a code. Resolves once signed in; rejects with
   // .code 'cancelled' (browser closed), 'denied', 'state' or the server's message.
   async signInSso() {
+    // Already waiting for the browser (a second tap while the sheet slides up): same sign-in.
+    if (this.ssoWait) return this.ssoWait.promise;
     const verifier = randomB64(48);
     const state = randomB64(16);
     const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
@@ -146,10 +175,11 @@ export class LiveBackend {
     this.ssoPending = { verifier, state };
     const q = new URLSearchParams({ client_id: this.sso.clientId, response_type: 'code', redirect_uri: this.sso.redirect, scope: SSO_SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256' });
     const url = this.url + '/auth/v1/oauth/authorize?' + q.toString().replace(/\+/g, '%20');
-    return new Promise((resolve, reject) => {
-      this.ssoWait = { resolve, reject };
-      plugins().Browser.open({ url }).catch((err) => this.ssoEnd(err));
-    });
+    const wait = {};
+    wait.promise = new Promise((resolve, reject) => Object.assign(wait, { resolve, reject }));
+    this.ssoWait = wait;
+    plugins().Browser.open({ url }).catch((err) => this.ssoEnd(err));
+    return wait.promise;
   }
 
   listenSso() {
@@ -180,6 +210,7 @@ export class LiveBackend {
       const n = await this.oauthToken({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: this.sso.redirect, client_id: this.sso.clientId, code_verifier: pending.verifier });
       this.saveSession({ ...n, kind: 'oauth', user: n.user || tokenUser(n.access_token) });
       this.pushAll();
+      this.flushUnsent();
       this.ssoEnd(null);
     } catch (err) {
       this.ssoEnd(err);
@@ -195,18 +226,36 @@ export class LiveBackend {
     else w.resolve();
   }
 
-  // The name players know them by on zerochill.com, for the welcome after signing in.
-  async playerName() {
-    const u = this.session && this.session.user;
-    if (!u) return '';
-    const rows = await this.call('GET', '/rest/v1/profiles?select=display_name,username&id=eq.' + u.id, null, true).catch(() => null);
-    const r = Array.isArray(rows) ? rows[0] : null;
-    return (r && (r.display_name || r.username)) || (u.email || '').split('@')[0];
+  get riderName() {
+    return this.nameLookup?.name || (this.email || '').split('@')[0];
+  }
+
+  // The profile and welcome share one lookup, including after restoring a session.
+  playerName() {
+    const id = this.session?.user?.id;
+    if (!id) return Promise.resolve(this.riderName);
+    if (this.nameLookup) return this.nameLookup.promise;
+    const lookup = this.nameLookup = {};
+    lookup.promise = this.call('GET', '/rest/v1/profiles?select=display_name,username&id=eq.' + encodeURIComponent(id), null, true)
+      .catch(() => null)
+      .then((rows) => {
+        if (this.nameLookup !== lookup) return ''; // signed out or switched accounts while waiting
+        if (!rows) {
+          this.nameLookup = null; // let the next refresh retry after a connection failure
+          return this.riderName;
+        }
+        const initial = this.riderName;
+        lookup.name = rows[0]?.display_name?.trim() || rows[0]?.username?.trim();
+        if (this.riderName !== initial) this.onRiderName?.();
+        return this.riderName;
+      });
+    return lookup.promise;
   }
 
   async signIn(email, password) {
     this.saveSession(await this.auth('password', { email, password }));
     this.pushAll();
+    this.flushUnsent();
   }
 
   async signOut() {
@@ -228,11 +277,12 @@ export class LiveBackend {
     const renew = s.kind === 'oauth' ? this.oauthToken({ grant_type: 'refresh_token', refresh_token: s.refresh_token, client_id: this.sso ? this.sso.clientId : CONFIG.online.sso.clientId }).then((n) => ({ ...n, kind: 'oauth', user: n.user || tokenUser(n.access_token) || s.user })) : this.auth('refresh_token', { refresh_token: s.refresh_token });
     this.refreshing = renew
       .then((n) => {
+        if (this.session !== s) return false;
         this.saveSession(n);
         return true;
       })
       .catch((err) => {
-        if (err.status >= 400 && err.status < 500) this.saveSession(null);
+        if (this.session === s && err.status >= 400 && err.status < 500) this.saveSession(null);
         return false;
       })
       .finally(() => (this.refreshing = null));
@@ -251,7 +301,7 @@ export class LiveBackend {
       // WebView block the call before it is sent.
       if (!site) headers.apikey = this.key;
       if (this.session) headers.Authorization = 'Bearer ' + this.session.access_token;
-      const res = await fetch(site ? path : this.url + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      const res = await fetch(site ? path : this.url + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: timeout() });
       const json = await res.json().catch(() => null);
       if (res.ok) return json;
       // An expired token: refresh once and repeat the same request.
@@ -268,6 +318,7 @@ export class LiveBackend {
   // --- the website's part of the bridge -------------------------------------------
   receive(m) {
     if (m.type === 'hello' || m.type === 'refresh') this.pushAll();
+    if (m.type === 'hello') this.flushUnsent();
     else if (m.type === 'attempt_start') this.startRun(m.attempt);
     else if (m.type === 'attempt_end' || m.type === 'retry') this.submit(m);
     else if ((m.type === 'buy' || m.type === 'select') && this.profileApi) this.item(m);
@@ -289,13 +340,19 @@ export class LiveBackend {
   }
 
   async pushAll() {
+    const id = this.session?.user?.id;
     this.send({ type: 'session', signedIn: !!this.session });
+    if (id) this.playerName();
     const [board, bars, best, profile] = await Promise.all([
       this.rpc('landing_board', { p_game: GAME, p_limit: 25 }).catch(() => null),
       this.rpc('daily_pop_bars', {}).catch(() => null),
       this.dailyBest().catch(() => null),
       this.profileApi && this.session ? this.rpc('get_avalanche_profile', {}, true).catch(() => null) : null,
     ]);
+    if (id !== this.session?.user?.id) {
+      if (!this.session) this.send({ type: 'session', signedIn: false });
+      return;
+    }
     if (this.profileApi) this.send({ type: 'profile', profile });
     this.send({ type: 'board', board });
     this.send({ type: 'bars', bar: Array.isArray(bars) ? bars.find((b) => b && b.game_id === GAME) || null : null });
@@ -350,12 +407,30 @@ export class LiveBackend {
     // submit_avalanche_run reads them from p_stats.distance and has no p_metres.
     if (this.profileApi) args.p_stats = m.stats || {};
     else if (m.stats && Number.isFinite(m.stats.distance)) args.p_metres = Math.max(0, Math.floor(m.stats.distance));
+    // Written to the phone before the first try, so closing the game while it saves (even
+    // before "no connection" shows) can't lose it; removed once the server has answered.
+    const kept = this.queueUnsent(m.attempt, args);
+    this.sending.add(args.p_key);
+    const res = await this.sendRun(args);
+    this.sending.delete(args.p_key);
+    // Never reached the server, or the session lapsed: it stays and goes out later.
+    const keep = (res.status === 'failed' && res.retryable) || res.status === 'signin';
+    if (kept && !keep) this.dropUnsent(args.p_key);
+    const queued = kept && keep && res.status !== 'signin';
+    this.send({ type: 'submit_result', attempt: m.attempt, status: res.status, reason: res.reason, result: res.result, queued });
+    this.pushAll();
+  }
+
+  // One score, with the website helper's retries. retryable: it never got an answer.
+  async sendRun(args) {
     let status = 'failed';
     let reason = '';
     let result = null;
+    let retryable = false;
     for (let i = 0; i < 5; i++) {
       try {
         result = await this.rpc(this.profileApi ? 'submit_avalanche_run' : 'submit_avalanche_score', args, true);
+        retryable = false;
         if (result && result.rejected) {
           status = 'rejected';
           reason = result.reason || '';
@@ -371,10 +446,70 @@ export class LiveBackend {
         }
         // Database exceptions (P0...) and client errors won't change on a retry.
         if ((err.code && String(err.code).startsWith('P0')) || (err.status >= 400 && err.status < 500)) break;
+        retryable = true;
         if (i < 4) await wait(RETRY_DELAYS[i]);
       }
     }
-    this.send({ type: 'submit_result', attempt: m.attempt, status, reason, result });
-    this.pushAll();
+    return { status, reason, result, retryable };
+  }
+
+  loadUnsent() {
+    try {
+      const q = JSON.parse(store().getItem(UNSENT_KEY) || '[]');
+      return Array.isArray(q) ? q : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  saveUnsent(q) {
+    try {
+      if (q.length) store().setItem(UNSENT_KEY, JSON.stringify(q));
+      else store().removeItem(UNSENT_KEY);
+    } catch (err) {}
+  }
+
+  dropUnsent(key) {
+    this.saveUnsent(this.loadUnsent().filter((x) => x.args.p_key !== key));
+  }
+
+  queueUnsent(attempt, args) {
+    const user = this.session && this.session.user && this.session.user.id;
+    if (!user) return false;
+    const q = this.loadUnsent().filter((x) => x.args.p_key !== args.p_key);
+    q.push({ attempt, args, user, day: utcDateKey() });
+    this.saveUnsent(q.slice(-20));
+    return true;
+  }
+
+  // Send the waiting scores of the signed-in player. A past day's are dropped; another
+  // player's stay for them. Stops at the first one that still can't get through.
+  async flushUnsent() {
+    if (this.flushing || !this.session || !this.session.user) return;
+    const today = utcDateKey();
+    const q = this.loadUnsent().filter((x) => x.day === today);
+    this.saveUnsent(q);
+    // Not one a run still on screen is sending right now: that send settles it.
+    const mine = q.filter((x) => x.user === this.session.user.id && !this.sending.has(x.args.p_key));
+    if (!mine.length) return;
+    this.flushing = true;
+    let saved = 0;
+    try {
+      for (const x of mine) {
+        const res = await this.sendRun(x.args);
+        if (res.status === 'failed' && res.retryable) break;
+        if (res.status === 'signin') break;
+        this.dropUnsent(x.args.p_key); // read afresh: a new run may have been kept meanwhile
+        if (res.status === 'counted' || res.status === 'duplicate') saved++;
+        // The run may still be on screen: let it show its real result.
+        this.send({ type: 'submit_result', attempt: x.attempt, status: res.status, reason: res.reason, result: res.result });
+      }
+    } finally {
+      this.flushing = false;
+    }
+    if (saved) {
+      this.send({ type: 'saved_later', count: saved });
+      this.pushAll();
+    }
   }
 }

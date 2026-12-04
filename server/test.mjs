@@ -9,6 +9,7 @@ import { CONFIG } from '../src/config.js';
 import { Sim, gridStart } from '../src/core/sim.js';
 import { Bot, HumanBot } from '../src/core/bot.js';
 import { judgeRide } from './scripted.mjs';
+import { measureRide } from './humanity.mjs';
 import { quantise, Playback, Recorder } from '../src/core/replay.js';
 import { dailySeed, utcDay } from '../src/core/rng.js';
 import { test, eq, ok, report } from '../tests/harness.mjs';
@@ -20,7 +21,8 @@ const PORT = 2599;
 const RAMP = { from: 3, rate: 4 }; // races end within seconds
 const logs = [];
 // A flat grid (everyone starts at 0, 0) keeps riders comparable until section 6.
-await startRaceServer({ port: PORT, cycleSeconds: 20, lockSeconds: 3, ramp: RAMP, grid: { perRow: 99, lane: 0, row: 0 }, log: (...a) => logs.push(a.join(' ')) });
+// nearRiders 1: in a race of 3 or more, a rider hears about one other rider between full snapshots.
+await startRaceServer({ port: PORT, cycleSeconds: 20, lockSeconds: 3, ramp: RAMP, grid: { perRow: 99, lane: 0, row: 0 }, nearRiders: 1, farEvery: 5, log: (...a) => logs.push(a.join(' ')) });
 
 const LOCAL = CONFIG.online.local;
 async function signUp(tag, displayName) {
@@ -62,17 +64,40 @@ async function rider(tag, brain, displayName) {
   room.onMessage('results', (m) => me.results.push(m));
   room.onMessage('board', (m) => (me.board = m));
   room.onMessage('rematch', (m) => (me.rematch = m));
-  room.onMessage('riders', () => {});
+  me.riderRows = [];
+  room.onMessage('riders', (m) => me.riderRows.push(m.r.length));
   me.chat = [];
   room.onMessage('chat', (m) => me.chat.push(m));
   room.onMessage('countdown', (m) => {
     me.msgs.countdown = m;
-    if (m.me >= 0) me.race = { id: m.id, sim: new Sim(m.seed, { ramp: m.ramp, start: m.riders[m.me].start }), bot: new Bot() };
+    if (m.me >= 0) me.race = { id: m.id, sim: new Sim(m.seed, { ramp: m.ramp, start: m.riders[m.me].start }), bot: new Bot(), all: [] };
+  });
+  // The server's replay is behind (inputs lost in a drop): send everything again from its tick.
+  room.onMessage('resume', (m) => {
+    if (!me.race || me.race.id !== m.race) return;
+    me.resumes = (me.resumes || 0) + 1;
+    const runs = [];
+    let skip = m.tick;
+    for (const [count, tx, flags] of me.race.all) {
+      const cut = Math.min(skip, count);
+      skip -= cut;
+      if (count - cut > 0) runs.push([count - cut, tx, flags]);
+    }
+    if (runs.length) room.send('inputs', { race: m.race, from: m.tick, runs });
   });
   room.onMessage('go', (m) => {
     if (!me.race || me.race.id !== m.race) return;
     if (brain === 'cheat') return room.send('inputs', { race: m.race, from: 0, runs: [[600, 0, 0]] });
     if (brain === 'leave') return setTimeout(() => room.leave(), 1500);
+    // 'drop' rides like 'left' but loses its connection for a moment mid-race (as a phone
+    // switching networks does), and the first batch after it is lost, leaving a gap.
+    if (brain === 'drop') {
+      setTimeout(() => {
+        me.dropped = true;
+        me.loseNext = true;
+        room.connection.transport.close(4010); // MAY_TRY_RECONNECT: the SDK reconnects by itself
+      }, 1500);
+    }
     me.timer = setInterval(() => sendTicks(me), 100);
   });
   await until(() => me.msgs.hello && me.balance != null, 5000, tag + ' hello');
@@ -86,7 +111,7 @@ function sendTicks(me) {
   for (let k = 0; k < CONFIG.race.sendEvery && sim.phase === 'ride'; k++) {
     // 'left' holds hard left: on this short slope it outlasts a rider who doesn't
     // steer by about 12 ticks on any seed, without riding like the bot.
-    const input = quantise(me.brain === 'bot' ? bot.decide(sim) : { tx: me.brain === 'left' ? -1 : 0, jump: false, grab: false });
+    const input = quantise(me.brain === 'bot' ? bot.decide(sim) : { tx: me.brain === 'left' || me.brain === 'drop' ? -1 : 0, jump: false, grab: false });
     const tx = Math.round(input.tx * 100);
     const flags = (input.jump ? 1 : 0) | (input.grab ? 2 : 0);
     const last = runs[runs.length - 1];
@@ -95,7 +120,13 @@ function sendTicks(me) {
     sim.step(input);
     sim.events.length = 0;
   }
-  if (runs.length) me.room.send('inputs', { race: id, from, runs });
+  for (const [count, tx, flags] of runs) {
+    const prev = me.race.all[me.race.all.length - 1];
+    if (prev && prev[1] === tx && prev[2] === flags && prev[0] + count <= 600) prev[0] += count;
+    else me.race.all.push([count, tx, flags]);
+  }
+  if (me.loseNext && runs.length && me.room.connection.isOpen) me.loseNext = false; // lost in the drop
+  else if (runs.length) me.room.send('inputs', { race: id, from, runs });
   if (sim.phase !== 'ride') {
     me.localDeath = sim.tick;
     clearInterval(me.timer);
@@ -108,6 +139,18 @@ const checkIn = async (riders) => {
   return riders[0].msgs.next.id;
 };
 const resultFor = (r, id) => r.results.find((x) => x.race === id);
+
+// --- weak networks: lighter updates, grace from the rider's ping. Runs first: placed after
+// section 9, its new riders received no room messages at all (also on the previous server code).
+// Cause not found; 28 riders in one process against a local race server all hear replies.
+const W1 = await rider('lightA', 'left');
+const W2 = await rider('lightB', 'none');
+const W3 = await rider('lightC', 'none');
+W1.room.send('net', { ms: 900 }); // accepted quietly
+const race12 = await checkIn([W1, W2, W3]);
+await until(() => resultFor(W1, race12), 60000, 'light updates race result');
+const sizes = W1.riderRows.slice();
+const grace = (ping) => EnduranceRoom.prototype.graceTicks.call({ dropTicks: 180, pings: new Map(ping == null ? [] : [['a', ping]]) }, { id: 'a' });
 
 // --- 0. the lobby: quick chat, leaving with a refund, checking in again ------------
 const L1 = await rider('lobbyA', 'none', 'lobby A');
@@ -154,7 +197,7 @@ const A = await rider('left', 'left', 'left Rider');
 const B = await rider('still', 'none');
 const C = await rider('cheat', 'cheat');
 const race2 = await checkIn([A, B, C]);
-const race2Pct = A.msgs.next.prizePct;
+const podiumRules = A.msgs.next.podium;
 await until(() => resultFor(A, race2), 60000, 'race 2 result');
 await wait(800);
 
@@ -187,7 +230,21 @@ await until(() => A.board && G.board, 5000, 'race board');
 H.room.send('rematch');
 await until(() => H.rematch, 5000, 'rematch');
 
+const duelWinner = await rider('duelLeft', 'left');
+const duelOther = await rider('duelStill', 'none');
+const duel = await checkIn([duelWinner, duelOther]);
+await until(() => resultFor(duelWinner, duel), 60000, 'duel result');
+await wait(800);
+
 const byName = (res, r) => res.standings.find((s) => s.name.startsWith(r.tag.toLowerCase()));
+
+test('a two-rider race pays the entire pool to first place with no fee', () => {
+  const res = resultFor(duelWinner, duel);
+  eq(res.standings.map((x) => x.payout).join('|'), '20|0');
+  eq(res.pot + '|' + res.prize + '|' + res.house + '|' + res.burned, '20|20|0|0');
+  eq(duelWinner.balance, 110);
+  eq(duelOther.balance, 90);
+});
 
 test('lobby quick chat: heard by the lobby only, unknown ids and spam dropped', () => {
   eq(chatSeen.L1.join(','), 'gl,e_fire', 'L1 hears its own phrase and the emote');
@@ -231,17 +288,18 @@ test('inputs ahead of server time are refused: the cheater is out', () => {
 
 test('riders see display names; the race record counts races, wins and Shards won', () => {
   eq(byName(resultFor(A, race2), A).name, 'left Rider');
-  eq(A.stats.races + '|' + A.stats.wins + '|' + A.stats.won, '1|1|27');
-  eq(B.stats.races + '|' + B.stats.wins + '|' + B.stats.won, '1|0|0');
+  eq(A.stats.races + '|' + A.stats.wins + '|' + A.stats.won, '1|1|15');
+  eq(B.stats.races + '|' + B.stats.wins + '|' + B.stats.won, '1|0|7');
 });
 
-test('payout: 90% of the pot to the winner, 10% burned while no house account is set', () => {
+test('payout: the podium shares 90%, with 10% burned while the house account is unset', () => {
   const res = resultFor(A, race2);
-  eq(race2Pct, 90, 'the race announces the prize share from the config');
+  eq(podiumRules, true, 'the race announces podium rules');
+  eq(res.standings.map((x) => x.payout).join('|'), '15|7|5');
   eq(res.pot + '|' + res.prize + '|' + res.house + '|' + res.burned, '30|27|0|3');
-  eq(A.balance, 117, 'winner: 100 - 10 + 27');
-  eq(B.balance, 90);
-  eq(C.balance, 90);
+  eq(A.balance, 105, 'winner: 100 - 10 + 15');
+  eq(B.balance, 97);
+  eq(C.balance, 95);
 });
 
 test('identical riders tie on tick and distance and split the prize; leaving counts as dying', () => {
@@ -250,10 +308,10 @@ test('identical riders tie on tick and distance and split the prize; leaving cou
   eq(byName(res, E).place, 1);
   eq(byName(res, F).place, 3);
   eq(byName(res, F).reason, 'left');
-  eq(res.each + '|' + res.prize + '|' + res.house + '|' + res.burned, '13|26|4|0', 'whole Shards: the odd one joins the house fee');
-  eq(D.balance, 103);
-  eq(E.balance, 103);
-  eq(houseAfter - houseBefore, 4, 'the house account was paid the fee');
+  eq(res.each + '|' + res.prize + '|' + res.house + '|' + res.burned, '11|27|3|0', 'rounding stays in the podium');
+  eq(D.balance, 101);
+  eq(E.balance, 101);
+  eq(houseAfter - houseBefore, 3, 'the house account was paid the fee');
 });
 
 test('a win that follows the bot is voided and every entry refunded', () => {
@@ -299,7 +357,7 @@ test('fair winners are judged and paid (no false call on the tie race)', () => {
 });
 
 test('race board: wins from settled races only, with my own row', () => {
-  eq(A.board.me.wins + '|' + A.board.me.won + '|' + A.board.me.name, '1|27|left Rider', 'the payout winner is on the board');
+  eq(A.board.me.wins + '|' + A.board.me.won + '|' + A.board.me.name, '1|15|left Rider', 'the payout winner is on the board');
   eq(G.board.me, null, 'the voided winner has no settled races');
   ok(A.board.top.length <= 8 && A.board.top.every((r, i, a) => !i || a[i - 1].wins >= r.wins), 'top 8, by wins');
 });
@@ -463,6 +521,159 @@ test('a race left open by a restart is cancelled and its fees refunded; a curren
   ok(staleLogs.some((l) => l.includes(staleId) && l.includes('1 refunded')), staleLogs.join('; '));
 });
 
+// --- 9. reliability: reconnecting mid-race, no-shows, restarts, the minimum ---------------
+// A rider whose connection drops mid-race comes back and keeps riding (the SDK reconnects;
+// a lost batch is resent from the server's tick). The SDK reconnects only after 5 s connected.
+const J = await rider('dropper', 'drop');
+const K = await rider('steady', 'none');
+await wait(5500);
+const race9 = await checkIn([J, K]);
+await until(() => resultFor(J, race9), 60000, 'reconnect race result');
+await wait(800);
+
+// A rider who checks in and then leaves before the lock is refunded; the race goes on.
+const N1 = await rider('noshow', 'none');
+const N2 = await rider('showA', 'left');
+const N3 = await rider('showB', 'none');
+const noShowBefore = N1.balance;
+const race10 = await checkIn([N1, N2, N3]);
+N1.room.leave();
+await until(() => resultFor(N2, race10), 60000, 'no-show race result');
+await wait(800);
+const noShowAfter = (await db.rpc('race_balance', { p_user: (await db.user(N1.token)).id })).balance;
+
+// The minimum comes from the race settings: at 3, two riders don't make a race.
+const setMin = (n) => fetch(db.s.url + '/rest/v1/avalanche_race_config?id=eq.1', { method: 'PATCH', headers: { apikey: db.s.service, Authorization: 'Bearer ' + db.s.service, 'Content-Type': 'application/json' }, body: JSON.stringify({ min_riders: n }) });
+await setMin(3);
+const M1 = await rider('minA', 'none');
+const M2 = await rider('minB', 'none');
+const race11 = await checkIn([M1, M2]);
+await until(() => M1.msgs.cancelled && M1.msgs.cancelled.race === race11, 30000, 'minimum cancel');
+await setMin(2);
+
+// At start-up every race left in the ledger belongs to a process that is gone: refunded at once.
+const lateUser = await db.user(await signUp('late'));
+const lateId = 'r' + (Date.now() + CYCLE).toString(36) + '-oldprocess';
+await db.rpc('race_open', { p_race: lateId, p_seed: 9 });
+const lateBefore = (await db.rpc('race_balance', { p_user: lateUser.id })).balance;
+await db.rpc('race_check_in', { p_race: lateId, p_user: lateUser.id });
+await EnduranceRoom.prototype.closeStale.call({ db, cycleMs: CYCLE, next: null, race: null, log: () => {} }, Date.now(), true);
+const lateAfter = { status: await statusOf(lateId), balance: (await db.rpc('race_balance', { p_user: lateUser.id })).balance };
+
+test('a rider who drops mid-race reconnects and keeps riding (a lost batch is resent)', () => {
+  const res = resultFor(J, race9);
+  ok(J.dropped, 'the connection was dropped');
+  ok(logs.some((l) => l.startsWith('drop')) && logs.some((l) => l.startsWith('back')), 'server saw the drop and the return');
+  ok((J.resumes || 0) >= 1, 'the server asked for the lost inputs');
+  eq(byName(res, J).place, 1, 'still won');
+  eq(byName(res, J).reason, 'last alive');
+  eq(byName(res, K).tick, K.localDeath, 'the other rider\'s death tick still agrees');
+});
+
+test('a rider who leaves before the lock is refunded; the race goes on without them', () => {
+  const res = resultFor(N2, race10);
+  eq(res.standings.length, 2, 'two riders raced');
+  ok(!res.standings.some((x) => x.name.startsWith('noshow')), 'the no-show is not in the standings');
+  eq(noShowAfter, noShowBefore, 'fee refunded');
+  ok(logs.some((l) => l.startsWith('no-show') && l.includes('refunded')), 'logged');
+});
+
+test('the minimum riders comes from the race settings', () => {
+  eq(M1.msgs.cancelled.reason, 'not enough riders');
+});
+
+test('at start-up a race left by a gone process is cancelled and refunded at once', () => {
+  eq(lateAfter.status, 'cancelled');
+  eq(lateAfter.balance, lateBefore, 'fee refunded');
+});
+
+// --- 11. bot review: every race winner and checked solo run is scored -------------------
+const signals = async (q) => (await fetch(db.s.url + '/rest/v1/avalanche_ride_signals?select=kind,race_id,run_key,flagged,reasons,metrics&' + q, { headers: { apikey: db.s.service, Authorization: 'Bearer ' + db.s.service } })).json();
+await wait(500);
+const race2Signals = await signals('race_id=eq.' + race2);
+const soloSignals = await signals('run_key=eq.k-honest&user_id=eq.' + JSON.parse(Buffer.from(soloToken.split('.')[1], 'base64url')).sub);
+const repeatSignals = await signals('run_key=eq.k-inflated&user_id=eq.' + JSON.parse(Buffer.from(soloToken.split('.')[1], 'base64url')).sub);
+// A home-made bot: its own gap-finding steering, and a jump exactly 0.3 s before every log or ridge.
+function homemadeRide(seed) {
+  const sim = new Sim(seed, { ramp: CONFIG.race.ramp }); // the real slope: the test slope ends rides too soon to judge
+  const runs = [];
+  for (let t = 0; t < 120 * 60 && sim.phase === 'ride'; t++) {
+    const W = CONFIG.lane.halfWidth, v = Math.max(8, sim.v), list = sim.course.entities;
+    let jump = false;
+    const block = [];
+    for (let i = sim.first; i < list.length; i++) {
+      const e = list[i];
+      if (e.d0 > sim.dist + v * 1.2) break;
+      if (e.d1 < sim.dist) continue;
+      if ((e.kind === 'log' || e.kind === 'ridge') && Math.abs((e.d0 - sim.dist) / v - 0.3) < (0.5 / 60) * 1.01) jump = true;
+      if (e.lethal && e.kind !== 'log' && e.kind !== 'ridge') block.push(e.x);
+    }
+    let tx = 0, bestGap = -1;
+    for (let x = -W + 0.4; x <= W - 0.4; x += 0.2) {
+      const gap = Math.min(9, ...block.map((b) => Math.abs(b - x)));
+      if (gap > bestGap + 0.01) (bestGap = gap), (tx = x);
+    }
+    const input = quantise({ tx, jump, grab: false });
+    const c = Math.round(input.tx * 100), f = input.jump ? 1 : 0;
+    const last = runs[runs.length - 1];
+    if (last && last[1] === c && last[2] === f && last[0] < 600) last[0]++;
+    else runs.push([1, c, f]);
+    sim.step(input);
+    sim.events.length = 0;
+  }
+  return runs;
+}
+function botRide(seed) {
+  const sim = new Sim(seed, { ramp: CONFIG.race.ramp });
+  const bot = new Bot();
+  const runs = [];
+  for (let t = 0; t < 120 * 60 && sim.phase === 'ride'; t++) {
+    const input = quantise(bot.decide(sim));
+    const c = Math.round(input.tx * 100), f = (input.jump ? 1 : 0) | (input.grab ? 2 : 0);
+    const last = runs[runs.length - 1];
+    if (last && last[1] === c && last[2] === f && last[0] < 600) last[0]++;
+    else runs.push([1, c, f]);
+    sim.step(input);
+    sim.events.length = 0;
+  }
+  return runs;
+}
+const SEEDS = [9919, 17838, 25757];
+const homemade = SEEDS.map((seed) => measureRide(seed, CONFIG.race.ramp, homemadeRide(seed)));
+const shipped = SEEDS.map((seed) => measureRide(seed, CONFIG.race.ramp, botRide(seed)));
+
+test('bot review: each race winner is scored and stored (flagged or not)', () => {
+  eq(race2Signals.length, 1, JSON.stringify(race2Signals));
+  eq(race2Signals[0].kind, 'race');
+  ok(race2Signals[0].metrics && race2Signals[0].metrics.seconds > 0, 'metrics stored');
+});
+
+test('bot review: a checked solo run is scored and stored, once even when checked twice', () => {
+  eq(soloSignals.length, 1, JSON.stringify(soloSignals));
+  eq(soloSignals[0].kind, 'solo');
+  eq(repeatSignals.length, 1, 'the same run checked twice: one row');
+});
+
+test('bot review: a home-made bot that jumps on a timer is flagged; the game\'s own bot is not', () => {
+  ok(homemade.every((h) => h.flagged && h.reasons.includes('leadSd')), JSON.stringify(homemade.map((h) => [h.metrics.jumps, h.metrics.leadSd, h.reasons])));
+  ok(shipped.every((h) => !h.flagged), JSON.stringify(shipped.map((h) => h.reasons)));
+});
+
+test('a rider hears about their nearest riders every update and everyone every 5th', () => {
+  ok(sizes.length >= 10, 'updates received: ' + sizes.length);
+  ok(sizes.includes(2), 'between full updates: themselves and the nearest rider');
+  ok(sizes.includes(3), 'full updates: all three');
+  ok(sizes.filter((n) => n === 3).length < sizes.length / 2, 'full updates are the minority: ' + sizes.join(','));
+  eq(byName(resultFor(W1, race12), W1).place, 1, 'the race still ends normally');
+});
+
+test('the input grace follows the rider\'s ping: 3 s, plus twice the ping, at most 6 s', () => {
+  eq(grace(null), 180, 'no ping reported');
+  eq(grace(100), 192);
+  eq(grace(1000), 300, '1 s round trip: 5 s');
+  eq(grace(4000), 360, 'capped at 6 s');
+});
+
 const failed = report();
-if (failed) console.log(logs.join('\n'));
+if (failed || process.env.RACE_LOGS) console.log(logs.join("\n"));
 process.exit(failed ? 1 : 0);

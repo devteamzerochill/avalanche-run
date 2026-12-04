@@ -224,10 +224,11 @@ export const CONFIG = {
     // accepts Apple Sandbox / TestFlight and Google license-tester purchases, so a
     // store release needs the Production route here. null: the apps sell nothing
     // and show ads as before.
-    // RELEASE: switch to 'https://zerochill.com/api/avalanche/iap/prod' once the
-    // backend team confirms it is on (403 iap_off until then). CLAUDE.md, "Before
-    // releasing the phone apps".
-    api: 'https://zerochill.com/api/avalanche/iap/test',
+    // Production since 2026-12-04 (the backend team switched it on): real purchases grant
+    // real Shards. Apple Sandbox purchases count here only for the review demo account
+    // (avalanche_qa05); Google license-tester purchases are refused. For test purchases
+    // from other accounts, point a local build at '.../iap/test'. CLAUDE.md.
+    api: 'https://zerochill.com/api/avalanche/iap/prod',
     // Remove Ads: $9.99 like the other Zero Chill games, store purchase only (owner,
     // 2026-12-01). The id follows the shared <game>_remove_ads rule.
     noAds: { id: 'avalanche_remove_ads', usd: '9.99' },

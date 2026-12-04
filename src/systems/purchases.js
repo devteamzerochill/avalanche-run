@@ -135,7 +135,8 @@ export class Purchases {
       const { transactions } = await this.p.getUnfinishedTransactions();
       for (const t of transactions || []) {
         if (!IDS.includes(t.productIdentifier)) continue;
-        if (t.appAccountToken && t.appAccountToken !== this.token) continue;
+        // Apple hands the token back in capitals; the backend's is lowercase.
+        if (t.appAccountToken && t.appAccountToken.toLowerCase() !== String(this.token).toLowerCase()) continue;
         if ((await this.deliver(t, live)).ok) any = true;
       }
     } catch (e) {
@@ -149,7 +150,13 @@ export class Purchases {
   // Restore Purchases (Apple 3.1.1): Remove Ads is the only thing to restore.
   // Each store purchase goes to the check again (already_granted, never a second
   // grant). Resolves true if the store had a Remove Ads purchase.
-  async restore(live) {
+  restore(live) {
+    // One at a time: a second tap while Apple's sheet is up joins the first.
+    if (!this.restoring) this.restoring = this.restoreOnce(live).finally(() => (this.restoring = null));
+    return this.restoring;
+  }
+
+  async restoreOnce(live) {
     await this.p.restorePurchases().catch(() => {});
     const { purchases } = await this.p.getPurchases({ productType: 'inapp', onlyCurrentEntitlements: true });
     let found = false;

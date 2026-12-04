@@ -15,6 +15,10 @@ const NO_ADS_ICON = '<svg class="no-ads-ico" viewBox="0 0 32 32" aria-hidden="tr
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+function foxBadgeSrc() {
+  return window.__ASSETS__?.foxBadge ? 'data:image/webp;base64,' + window.__ASSETS__.foxBadge : 'assets/brand/zero-chill-logo.webp';
+}
+
 function press(el, fn) {
   // The browser cancels a click when a tap becomes a scroll. Keep keyboard
   // focus on the control so players can continue through the menu with Tab.
@@ -77,7 +81,7 @@ export class UI {
   constructor(hooks) {
     this.hooks = hooks;
     this.el = {};
-    for (const id of ['hud', 'distNum', 'hudFlakes', 'hudSpeed', 'meter', 'meterFill', 'combo', 'banner', 'bannerBig', 'bannerSmall', 'ring', 'hint', 'hand', 'hintText', 'jumpBtn', 'title', 'panel', 'panelTitle', 'panelBody', 'pause', 'end', 'toasts', 'loader', 'frost', 'flash', 'speedfx', 'titleCta', 'endCta', 'navDot']) this.el[id] = $(id);
+    for (const id of ['hud', 'distNum', 'hudMetres', 'hudFlakes', 'hudSpeed', 'meter', 'meterFill', 'combo', 'banner', 'bannerBig', 'bannerSmall', 'ring', 'hint', 'hand', 'hintText', 'jumpBtn', 'title', 'panel', 'panelTitle', 'panelBody', 'pause', 'end', 'toasts', 'loader', 'frost', 'flash', 'speedfx', 'titleCta', 'endCta', 'navDot']) this.el[id] = $(id);
     this.cache = {};
     // Some WebViews (BlueStacks) keep the logo as first drawn during its intro,
     // with "RUN" squashed over its shadow, until something hides it. Hide it
@@ -248,7 +252,6 @@ export class UI {
     $('tFlakes').textContent = p.flakes;
     this.el.navDot.classList.toggle('on', p.missions.active.some((m) => m.done));
     this.storePromo();
-    this.tickDaily();
   }
 
   // Title store promo (apps only, where the stores sell): No ads until it's owned, and Shards
@@ -301,12 +304,20 @@ export class UI {
   }
 
   // The website's shared Daily Reward bar for this game. Eligibility, caps and
-  // thresholds belong to the server; the game only displays them. On the title
-  // it is a thin bar on the Missions button; the full bar opens the Missions panel.
+  // thresholds belong to the server; the title shows the target and Missions
+  // shows the XP earned toward the daily cap.
   dailyReward() {
     const h = this.host();
     const b = h && h.bar;
     const mini = $('navReward');
+    const card = $('tTodaysBar');
+    const showTarget = !!(b && b.label && Number(b.threshold) > 0);
+    card.classList.toggle('hidden', !showTarget);
+    if (showTarget) {
+      $('tBarTarget').textContent = b.label;
+      $('tBarStatus').textContent = b.cleared ? '✓ ' + t('reward.cleared') : '';
+      card.classList.toggle('cleared', !!b.cleared);
+    }
     mini.classList.toggle('hidden', !b);
     this.rewardHtml = '';
     if (!b) return;
@@ -317,13 +328,15 @@ export class UI {
     mini.firstChild.style.width = pct + '%';
     mini.classList.toggle('cleared', !!b.cleared);
     this.rewardHtml =
-      `<div class="daily-reward${b.cleared ? ' cleared' : ''}${full ? ' max' : ''}"><div class="dr-top">` +
-      `<span class="dr-label">${b.cleared ? '✓' : '🎁'} ${esc(b.label || t('reward.title'))}</span>` +
-      `<span class="dr-xp">${esc(full ? t('reward.max') : t('reward.today', { a: got, b: max }))}</span></div>` +
+      `<div class="daily-reward${b.cleared ? ' cleared' : ''}"><div class="dr-top"><i class="quest-flag" aria-hidden="true"></i><div class="pass-copy">` +
+      `<span class="card-kicker">${esc(t(showTarget ? 'reward.todaysBar' : 'reward.title'))}</span>` +
+      (showTarget ? `<strong>${esc(b.label)}</strong>` : '') + '</div>' +
+      (b.cleared ? `<span class="quest-status">✓ ${esc(t('reward.cleared'))}</span>` : '') + '</div>' +
+      `<div class="dr-xp">${esc(full ? t('reward.max') : t('reward.today', { a: got, b: max }))}</div>` +
       `<div class="bar"><i style="width:${pct}%"></i></div></div>`;
   }
 
-  // Live test mode only: who is signed in to the real backend.
+  // The direct backend owns sign-in in the apps and standalone live mode.
   live() {
     const h = this.host();
     return h && h.live ? h.live : null;
@@ -333,12 +346,13 @@ export class UI {
     const el = $('tAccount');
     const live = this.live();
     el.classList.toggle('hidden', !live);
-    // A small chip in the top bar: just the icon when signed in (the panel says who).
     if (live) {
-      el.textContent = live.session ? '👤' : '🔑 ' + t('acct.chip');
-      el.title = live.session ? t('acct.as', { e: live.email }) : t(APP ? 'acct.chip' : 'acct.signInToSave');
-      el.setAttribute('aria-label', el.title);
-      el.classList.toggle('in', !!live.session);
+      const fox = $('tAccountFox');
+      if (!fox.hasAttribute('src')) fox.src = foxBadgeSrc();
+      const label = live.session ? t('acct.profile') : t('acct.chip');
+      $('tAccountLabel').textContent = live.session ? label : 'Zero Chill';
+      $('tAccountName').textContent = live.session ? live.riderName : label;
+      el.title = live.session ? live.riderName : t(APP ? 'acct.chip' : 'acct.signInToSave');
     }
   }
 
@@ -367,13 +381,14 @@ export class UI {
     const end = this.lobbyEnd(R);
     const left = end - R.now();
     const closed = counting || R.now() >= R.next.lockAt;
-    let html = `<div class="race-hero lobby-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('lobby.startsIn'))} · ${esc(t('lobby.riders', { n: names.length }))}</span><b class="clock" data-until="${end}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div></div>`;
+    let html = `<div class="race-hero lobby-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('lobby.startsIn'))} · ${esc(t('lobby.riders', { n: names.length }))}${this.netHtml(true)}</span><b class="clock" data-until="${end}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div></div>`;
     html += `<div class="lobby-chat" id="lobbyChat">${this.chatLog(R)}</div>`;
     html += this.quickChat();
     html += closed ? `<p class="note">${esc(t('lobby.closed'))}</p>` : `<button class="btn" id="lobbyLeave">${esc(t('lobby.leave', { fee: R.next.fee }))}</button>`;
     if (R.checkinMsg) html += `<p class="note err">${esc(R.checkinMsg)}</p>`;
     body.innerHTML = html;
     this.wireQuickChat(body);
+    this.netBars();
     if ($('lobbyLeave')) press($('lobbyLeave'), () => this.hooks.raceWithdraw());
   }
 
@@ -471,6 +486,21 @@ export class UI {
   // The race card: place, riders left, the gap, and the pack strip
   // (every rider still in, within 100 m either side of this one).
   // s: null | { left, place (0 before the start), gap (m, + = leading), pack: [{rel, lead}] }
+  // Signal bars for the race connection (lobby with the ping in ms, race HUD without).
+  netHtml(ms) {
+    return `<span class="net" data-net${ms ? ' data-ms' : ''}><i></i><i></i><i></i>${ms ? '<small></small>' : ''}</span>`;
+  }
+
+  netBars() {
+    const R = this.raceClient();
+    const q = (R && R.net) || 'none';
+    for (const el of document.querySelectorAll('[data-net]')) {
+      el.className = 'net q-' + q;
+      const ms = el.querySelector('small');
+      if (ms) ms.textContent = R && R.netMs != null ? R.netMs + ' ms' : '';
+    }
+  }
+
   raceHud(s) {
     const el = $('raceHud');
     el.classList.toggle('hidden', !s);
@@ -542,7 +572,7 @@ export class UI {
   racePanel(body) {
     const R = this.raceClient();
     if (!R) return (body.innerHTML = '');
-    const rules = `<p class="note">${esc(t('race.rules'))}</p>`;
+    const rules = `<p class="note">${esc(this.raceRules())}</p>`;
     if (!this.raceSignedIn()) {
       // On the website the page owns sign-in; only the in-game test sign-in has a button.
       body.innerHTML = `<p class="note">${esc(t('race.signin'))}</p>` + rules + (this.live() ? `<button class="btn primary" id="raceSignIn">${esc(t('acct.signIn'))}</button>` : '');
@@ -566,13 +596,16 @@ export class UI {
     const done = R.results && R.race && R.results.race === R.race.id;
     const back = game && game.inRace && game.out ?`<button class="btn primary" id="raceBack">${esc(t('race.back'))}</button>` : '';
     if (tab === 'race') {
-      html += `<details class="guide-topic"><summary>${esc(t('race.how.title'))}</summary><p>${esc(t('race.rules'))} ${esc(t('race.autoStart'))}</p></details>`;
+      html += `<details class="guide-topic"><summary>${esc(t('race.how.title'))}</summary><p>${esc(this.raceRules())} ${esc(t('race.autoStart'))}</p></details>`;
       // Out of the race, waiting for the others.
       if (R.race && !done && game && game.out) html += `<div class="race-hero out"><span class="lbl">${esc(t('race.outAt'))}</span><b class="clock">${game.dist} m</b><p data-left>${esc(t('race.waiting', { n: R.left }))}</p></div>`;
       if (R.next) {
         const fee = R.next.fee;
         const left = R.next.startAt - R.now();
-        html += `<div class="race-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('race.nextIn'))}</span><b class="clock" data-until="${R.next.startAt}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div><div class="tiles">${tile('💎 ' + R.next.pot, 'race.pot') + tile(R.next.riders, 'race.ridersIn') + tile(Math.floor((R.next.pot * (R.next.prizePct || 0)) / 100), 'race.winnerGets')}</div></div>`;
+        const { podium, riders, pot, prizePct } = R.next;
+        const firstPrize = podium && riders < 2 ? '–' :
+          Math.floor(pot * (podium ? (riders === 2 ? 100 : 50) : prizePct || 0) / 100);
+        html += `<div class="race-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('race.nextIn'))}</span><b class="clock" data-until="${R.next.startAt}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div><div class="tiles">${tile('💎 ' + R.next.pot, 'race.pot') + tile(R.next.riders, 'race.ridersIn') + tile(firstPrize, 'race.winnerGets')}</div></div>`;
         if (R.next.in) html += `<div class="race-in"><b>${esc(t('race.youreIn'))}</b><p>${esc(t('race.autoStart'))}</p></div>`;
         else if (R.balance != null && R.balance < fee) html += `<button class="btn primary big race-go" disabled>${esc(t('race.checkin', { fee }))}</button><p class="note err">${esc(t('race.lowShards'))}</p>`;
         else html += `<button class="btn primary big race-go" id="raceCheckIn">${esc(t('race.checkin', { fee }))}</button>`;
@@ -627,12 +660,18 @@ export class UI {
     return R && R.next && R.next.prizePct != null ? R.next.prizePct : R && R.prizePct != null ? R.prizePct : null;
   }
 
+  raceRules() {
+    return t(this.raceClient()?.next?.podium ? 'race.podiumRules' : 'race.rules');
+  }
+
   raceRule2(R) {
+    if (R?.next?.podium) return t('race.podiumSplit');
     const p = this.racePct(R);
     return p == null ? t('race.rule2n') : t('race.rule2', { p });
   }
 
   raceRule3(R) {
+    if (R?.next?.podium) return t('race.duelSplit');
     const p = this.racePct(R);
     return p == null ? t('race.rule3n') : t('race.rule3', { b: 100 - p });
   }
@@ -657,14 +696,14 @@ export class UI {
       const above = !won && S.find((x) => x.place === mine.place - 1);
       const gap = above && above.tick > mine.tick ? (above.tick - mine.tick) / 60 : 0;
       const by = gap ? `<small class="race-by">${esc(t('race.outlasted', { name: above.name, s: gap < 1 ? gap.toFixed(2) : gap.toFixed(1) }))}</small>` : '';
-      html += `<div class="race-hero res${won ? ' won' : ''}"><b class="clock">#${mine.place}</b><div><span class="lbl">${esc(t(won ? 'race.winner' : 'race.placeLbl'))}</span><p>${esc(won ? t('race.youWon', { n: m.each }) : t('race.ofN', { n: S.length }))}</p>${by}</div></div>`;
+      html += `<div class="race-hero res${won ? ' won' : ''}"><b class="clock">#${mine.place}</b><div><span class="lbl">${esc(t(won ? 'race.winner' : 'race.placeLbl'))}</span><p>${esc(won ? t('race.youWon', { n: mine.payout ?? m.each }) : t('race.ofN', { n: S.length }))}</p>${by}</div></div>`;
     } else html += `<h4 class="race-sec">${esc(t('race.results'))}</h4>`;
 
     const medal = (p) => ['🥇', '🥈', '🥉'][p - 1] || p;
     const top = S.slice(0, 3);
     const order = top.length === 3 ? [top[1], top[0], top[2]] : top.length === 2 ? [top[1], top[0]] : top;
     html += `<div class="podium">${order
-      .map((x) => `<div class="pod p${Math.min(3, x.place)}${x.i === me ? ' you' : ''}"><span class="medal">${medal(x.place)}</span><b>${esc(x.name)}</b><small>${x.dist} m</small><small>${esc(t('race.how', { s: x.time, r: raceReason(x.reason) }))}</small><i>${x.place}</i></div>`)
+      .map((x) => `<div class="pod p${Math.min(3, x.place)}${x.i === me ? ' you' : ''}"><span class="medal">${medal(x.place)}</span><b>${esc(x.name)}</b><small>${x.dist} m</small><small>${esc(t('race.how', { s: x.time, r: raceReason(x.reason) }))}</small><i>${x.place}</i>${x.payout > 0 ? `<small>${esc(t('race.prizeChip', { n: x.payout }))}</small>` : ''}</div>`)
       .join('')}</div>`;
     const rest = S.slice(3, 8);
     const meRow = S.findIndex((x) => x.i === me);
@@ -676,20 +715,8 @@ export class UI {
     if (S.some((x, i) => S.slice(0, i).some((y) => y.place < x.place && y.dist < x.dist))) html += `<p class="note">${esc(t('race.aliveRule'))}</p>`;
     html += m.voided
       ? `<div class="race-pay"><span>↩️ ${esc(t('race.refundChip'))}</span></div>`
-      : `<div class="race-pay"><span>🏆 ${esc(t('race.prizeChip', { n: m.prize }))}</span>${m.house ? `<span>🏦 ${esc(t('race.feeChip', { n: m.house }))}</span>` : `<span>🔥 ${esc(t('race.burnChip', { n: m.burned }))}</span>`}</div>`;
+      : `<div class="race-pay"><span>🏆 ${esc(t('race.prizeChip', { n: m.prize }))}</span>${m.house ? `<span>🏦 ${esc(t('race.feeChip', { n: m.house }))}</span>` : m.burned ? `<span>🔥 ${esc(t('race.burnChip', { n: m.burned }))}</span>` : ''}</div>`;
     return html;
-  }
-
-  tickDaily() {
-    const now = new Date();
-    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    const s = Math.max(0, Math.floor((next - now.getTime()) / 1000));
-    const pad = (n) => String(n).padStart(2, '0');
-    const txt = t('title.daily') + ' · ' + t('title.resets', { t: pad(Math.floor(s / 3600)) + ':' + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60) });
-    if (this.cache.daily !== txt) {
-      this.cache.daily = txt;
-      $('tDaily').textContent = txt;
-    }
   }
 
   // Only the frontmost surface accepts input. Settings can sit over Pause,
@@ -717,13 +744,14 @@ export class UI {
     this.syncLayers();
   }
 
-  hud(score, flakes, kmh, danger, combo, comboLeft) {
+  hud(score, metres, flakes, kmh, danger, combo, comboLeft) {
     if (Math.floor(score / 100) !== this.cache.hundred) {
       this.cache.hundred = Math.floor(score / 100);
       this.tick('distNum');
     }
     if (this.cache.hudFlakes !== String(flakes)) this.tick('hudFlakes');
     this.set('distNum', String(score));
+    this.set('hudMetres', String(metres));
     this.set('hudFlakes', String(flakes));
     this.set('hudSpeed', String(kmh));
     const pct = Math.round(danger * 100);
@@ -1118,7 +1146,7 @@ export class UI {
       }
     } else if (a.status === 'rejected') line = a.reason ? t('online.rejected', { r: a.reason }) : t('online.rejectedPlain');
     else if (a.status === 'signin') line = t('online.signin');
-    else line = t('online.failed');
+    else line = t(a.queued ? 'online.queued' : 'online.failed');
     const retry = a.status === 'failed' || a.status === 'signin';
     el.className = 'online ' + a.status;
     el.innerHTML =
@@ -1198,10 +1226,14 @@ export class UI {
     const warn = APP ? `<p class="note">${esc(t('acct.appNote'))}</p>` : `<p class="note warn">${esc(t('acct.warn'))}</p>`;
     const join = APP ? `<p class="note">${esc(t('acct.noAccount'))} <a href="https://zerochill.com/register" target="_blank" rel="noopener" id="acctJoin">${esc(t('acct.createOnSite'))}</a></p>` : '';
     if (live.session) {
+      const stats = this.host().profile;
+      const stat = (value, label) => `<div><span>${esc(t(label))}</span><b>${value == null ? '…' : esc(value.toLocaleString(getLang()))}</b></div>`;
       body.innerHTML =
-        `<div class="row"><div class="ico">👤</div><div class="grow"><h3>${esc(t('acct.signedIn'))}</h3><p>${esc(live.email)}</p></div></div>` +
-        warn +
-        `<button class="btn" id="acctOut">${esc(t('acct.signOut'))}</button>`;
+        `<div class="rider-identity"><img class="fox-badge" width="60" height="60" alt="" src="${foxBadgeSrc()}"><div class="pass-copy">` +
+        `<span class="card-kicker">Zero Chill</span><strong id="acctName">${esc(live.riderName)}</strong><span class="rider-email">${esc(live.email)}</span></div></div>` +
+        `<div class="tiles profile-stats">${stat(stats?.best, 'title.best')}${stat(stats?.streak, 'streak.title')}</div>` +
+        (APP ? '' : warn) +
+        `<button class="btn ghost" id="acctOut">${esc(t('acct.signOut'))}</button>`;
       press($('acctOut'), () => this.hooks.signOut().then(() => this.renderPanel()));
       return;
     }
@@ -1353,7 +1385,7 @@ export class UI {
     }
     const [title, info, destination] = topics[selected];
     const instruction = { 'how.jumping': 'how.jump.h', 'how.grabs': 'how.grab.h', 'how.obstacles': 'how.avoid.h' }[title];
-    const content = info ? `<p>${esc(t(info))}</p>` : `<ul class="practice-skills">${checklist}</ul>`;
+    const content = info ? `<p>${esc(info === 'race.rules' ? this.raceRules() : t(info))}</p>` : `<ul class="practice-skills">${checklist}</ul>`;
     const linkLabel = { ranks: 'nav.ranks', missions: 'nav.missions', shop: 'nav.riders', race: 'race.title' };
     body.innerHTML = `<button id="guideBack" class="guide-back">‹ ${esc(t('how.topics'))}</button>
       <section class="guide-detail"><h3 id="guideHeading" tabindex="-1">${esc(t(instruction || title))}</h3>${content}</section>` +
@@ -1450,7 +1482,7 @@ export class UI {
     const focusSelector = body.contains(focused) && (focused.id ? '#' + CSS.escape(focused.id) :
       key && '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]');
     const p = this.profile();
-    const titles = { firstRide: 'slide.overview', overview: 'slide.overview', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
+    const titles = { firstRide: 'slide.overview', overview: 'slide.overview', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: this.live()?.session ? 'acct.profile' : 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
     // With races on, Ranks has two tabs: today's mountain and the race leaders.
     const raceRanks = name === 'ranks' && !!this.raceClient();
     const ranksTab = raceRanks ? this.ranksTab || 'daily' : 'daily';

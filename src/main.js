@@ -37,6 +37,11 @@ const query = new URLSearchParams(location.search);
 const TEST = query.has('test');
 const AD = isAdBuild();
 const TEST_SEED = 20261115; // the prototype's fixed test seed
+// Outlined headings paint their stroke behind the letters (paint-order), which
+// Chromium honours on HTML text only from version 123. Older Android WebViews
+// would paint the stroke over the letters and turn them black (style.css .no-po).
+const chromium = /Chrome\/(\d+)/.exec(navigator.userAgent);
+if (chromium && +chromium[1] < 123) document.documentElement.classList.add('no-po');
 // Portrait lock: the web player keeps a 9:16 frame on wide screens and asks
 // phones held sideways to rotate. The playable ad keeps its landscape layout.
 const PORTRAIT = !!window.__PORTRAIT || query.has('portrait');
@@ -256,6 +261,10 @@ class Game {
     this.applySkin();
     this.ui.relabel();
     this.ui.showCta(hasCta());
+    if (live) live.onRiderName = () => {
+      if (this.state === 'title') this.ui.account();
+      if (this.ui.panelName === 'account') this.ui.renderPanel();
+    };
     this.host.on((type, m) => this.onHost(type, m));
     this.newSim();
     this.stage.blendMood(this.sim.biome.id, 0, true);
@@ -288,7 +297,6 @@ class Game {
       }
     });
     setInterval(() => {
-      if (this.state === 'title') this.ui.tickDaily();
       if (this.race) {
         if (this.state === 'title') this.ui.raceButton();
         if (this.ui.panelName === 'race' || this.ui.panelName === 'lobby') this.ui.raceTick();
@@ -580,7 +588,17 @@ class Game {
     }
     if (retry && this.race.status === 'error') this.race.status = 'idle';
     if (this.race.status !== 'idle') return;
-    this.race.connect(() => (live ? live.fresh().then((ok) => (ok && live.session ? live.session.access_token : null)) : this.host.raceToken()));
+    // Still signed in but the token couldn't be renewed (slow or no network): an error the
+    // race client retries, not the null that means signed out (which stops retrying).
+    this.race.connect(() =>
+      live
+        ? live.fresh().then((ok) => {
+            if (ok && live.session) return live.session.access_token;
+            if (live.session) throw new Error('could not renew the sign-in');
+            return null;
+          })
+        : this.host.raceToken()
+    );
   }
 
   onRace(type, m) {
@@ -592,6 +610,9 @@ class Game {
     if (type === 'go' && this.raceMode && m.race === this.raceMode.id) this.raceMode.go = true;
     if (type === 'rematch' && !this.raceMode) m.race ? this.beginRematch(m) : this.ui.toast(t('race.noRematch'));
     if (type === 'riders' && this.raceMode) this.raceStanding(m);
+    if (type === 'resume' && this.raceMode && m.race === this.raceMode.id) this.raceResend(m.tick);
+    if (type === 'net') this.ui.netBars();
+    if (type === 'drop' && this.raceMode) this.ui.toast(t('race.reconnecting'));
     if (type === 'checkin') {
       this.audio.play(m.ok ? 'buy' : 'deny');
       if (m.ok && this.state === 'title') this.ui.closePanel(), this.ui.openPanel('lobby');
@@ -619,7 +640,7 @@ class Game {
       if (riding) this.finishRace();
       this.stopSpectate();
       const won = mine && mine.place === 1 && !m.voided;
-      if (won) this.celebrate(m.each);
+      if (won) this.celebrate(mine.payout ?? m.each);
       else this.audio.play('tally');
       // Just stopped: the end state opens the panel after the celebration.
       if (this.state === 'end' && !this.raceMode.shown && !riding) {
@@ -650,7 +671,7 @@ class Game {
     this.ui.el.hud.classList.add('racing');
     this.wiping = false;
     this.attempt = null;
-    this.raceMode = { id: info.id, seed: info.seed, ramp: info.ramp, me: info.me, goAt: info.goAt, go: false, batch: [], ticks: 0, from: 0, shown: false, ghosts: new Map(), snapAt: 0, alive: new Map(), looks: new Map(info.riders.map((r) => [r.i, r.look])), riders: info.riders, pot: info.pot };
+    this.raceMode = { id: info.id, seed: info.seed, ramp: info.ramp, me: info.me, goAt: info.goAt, go: false, batch: [], ticks: 0, from: 0, all: [], shown: false, ghosts: new Map(), snapAt: 0, alive: new Map(), looks: new Map(info.riders.map((r) => [r.i, r.look])), riders: info.riders, pot: info.pot };
     const mine = info.riders.find((r) => r.i === info.me);
     // Each rider starts from their own grid slot (DECISIONS 70).
     this.newSim(info.seed, { ramp: info.ramp, start: mine && mine.start });
@@ -735,7 +756,9 @@ class Game {
   // and gap to the leader (or lead over the next) in the HUD.
   raceStanding(m) {
     const q = this.raceMode;
-    for (const [i, , , , flags] of m.r) {
+    // Every rider's latest row: far riders arrive a few times a second, near ones every update.
+    const rows = this.race.allRows();
+    for (const [i, , , , flags] of rows) {
       const alive = !!(flags & 1);
       if (q.alive.get(i) && !alive && i !== q.me && (this.state === 'play' || this.state === 'spectate')) this.ui.callout(t('race.isOut', { name: this.race.nameOf(i) }), 'bad race-out');
       q.alive.set(i, alive);
@@ -743,14 +766,14 @@ class Game {
     if (this.state !== 'play') return;
     // The server ruled this rider out (dropped, out of sync) while this phone
     // still rides: the server's call stands, so stop here too.
-    const own = m.r.find((r) => r[0] === q.me);
+    const own = rows.find((r) => r[0] === q.me);
     if (own && !(own[4] & 1) && this.sim.phase === 'ride') {
       q.outDist = Math.floor(own[1]);
       return this.finishRace();
     }
     const mine = this.sim.dist;
     this.raceProject();
-    const list = m.r.filter((r) => r[0] !== q.me && r[4] & 1).map((r) => ({ id: r[0], name: this.race.nameOf(r[0]), d: q.ghosts.has(r[0]) ? q.ghosts.get(r[0]).show : r[1] }));
+    const list = rows.filter((r) => r[0] !== q.me && r[4] & 1).map((r) => ({ id: r[0], name: this.race.nameOf(r[0]), d: q.ghosts.has(r[0]) ? q.ghosts.get(r[0]).show : r[1] }));
     const others = list.map((r) => r.d);
     const place = 1 + others.filter((d) => d > mine).length;
     const best = others.length ? Math.max(...others) : null;
@@ -835,6 +858,28 @@ class Game {
     if (last && last[1] === tx && last[2] === flags) last[0]++;
     else q.batch.push([1, tx, flags]);
     q.ticks++;
+    // The whole ride too, so inputs lost in a dropped connection can be sent again.
+    const prev = q.all[q.all.length - 1];
+    if (prev && prev[1] === tx && prev[2] === flags && prev[0] < 600) prev[0]++;
+    else q.all.push([1, tx, flags]);
+  }
+
+  // The server's replay is at `tick` (after a reconnect): send everything already sent
+  // from there again; the server skips what it has.
+  raceResend(tick) {
+    const q = this.raceMode;
+    if (!(tick >= 0 && tick < q.from)) return;
+    const runs = [];
+    let skip = tick;
+    let want = q.from - tick;
+    for (const [count, tx, flags] of q.all) {
+      if (want <= 0) break;
+      const cut = Math.min(skip, count);
+      skip -= cut;
+      const use = Math.min(count - cut, want);
+      if (use > 0) runs.push([use, tx, flags]), (want -= use);
+    }
+    this.race.sendInputs(q.id, tick, runs);
   }
 
   raceFlush(force) {
@@ -1111,6 +1156,7 @@ class Game {
         const r = this.drawRacer(k++, n.looks && n.looks[i], { mode: 'idle', x: s.x - mine.x, y: terrain.groundStep(sim.dist + dz), z: -dz, v: 0, air: false, grab: false, riding: false, fade: false, dim, hop: this.hop(i) }, visDt);
         this.tagFor(tags, r.rider, this.sayTag(i, n.names[i]), dz, false);
       }
+      this.tagFor(tags, this.rider, this.sayTag(n.me, t('lobby.you', { name: n.names[n.me] })), 0, false);
     }
     this.racers.end();
     this.ui.raceTags(tags);
@@ -1237,6 +1283,7 @@ class Game {
     if (type === 'profile') this.refreshPurchases();
     if (type === 'item_result') this.ui.done('item');
     if (type === 'submit_result') this.ui.done('save');
+    if (type === 'saved_later') this.ui.toast(t('online.savedLater', { n: m.count }));
     if (type === 'item_result') this.audio.play(m.ok ? (m.action === 'buy' ? 'buy' : 'select') : 'deny');
     if (type === 'submit_result' && this.attempt && m.attempt === this.attempt.id && this.attempt.result && this.attempt.result.avalanche) {
       const r = this.attempt.result.avalanche.streak_reward;
@@ -1247,7 +1294,11 @@ class Game {
       }
     }
     if (this.state === 'title') this.ui.refreshTitle();
-    if (this.ui.panelName === 'ranks' || ((type === 'profile' || type === 'item_result') && ['shop', 'missions'].includes(this.ui.panelName))) this.ui.renderPanel();
+    const panel = this.ui.panelName;
+    if (panel === 'ranks' ||
+        (['shop', 'missions'].includes(panel) && (type === 'profile' || type === 'item_result')) ||
+        (panel === 'missions' && type === 'bars') ||
+        (panel === 'account' && this.host.live?.session && ['profile', 'daily_best', 'bars'].includes(type))) this.ui.renderPanel();
     if (this.ui.endShown) this.ui.online(this.attempt);
     if (type === 'submit_result' && this.ui.endShown) this.ui.offerDouble();
     if (type === 'submit_result' && this.attempt && this.attempt.status === 'counted' && this.attempt.result) {
@@ -2130,7 +2181,7 @@ class Game {
     // HUD.
     if (this.state === 'play' || this.state === 'count') {
       const comboLeft = sim.combo > 0 ? clamp(1 - (sim.t - sim.comboT) / CONFIG.score.comboWindow, 0, 1) : 0;
-      this.ui.hud(sim.score, sim.stats.flakes, Math.round(sim.v * 3.6), sim.danger, sim.combo, comboLeft);
+      this.ui.hud(sim.score, Math.floor(simDist), sim.stats.flakes, Math.round(sim.v * 3.6), sim.danger, sim.combo, comboLeft);
       const bigAir = sim.air && sim.phase === 'ride' && (sim.grab || sim.airKind !== 'jump');
       if (bigAir) {
         const left = sim.timeToLand();

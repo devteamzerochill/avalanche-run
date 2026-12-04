@@ -50,7 +50,9 @@ export async function startRaceServer(opts = {}) {
     db,
     cycleMs: (opts.cycleSeconds || arg('cycle') || +process.env.CYCLE_SECONDS || 300) * 1000,
     lockMs: (opts.lockSeconds || +process.env.LOCK_SECONDS || 8) * 1000, // 8 s: room for the intro (DECISIONS 70)
-    dropTicks: opts.dropTicks || 180, // 3 s without inputs: out
+    dropTicks: opts.dropTicks || 180, // 3 s without inputs: out (plus twice the rider's ping, at most 3 s more)
+    nearRiders: opts.nearRiders || 10, // riders each phone hears about every snapshot; the rest every farEvery-th
+    farEvery: opts.farEvery || 5,
     leadTicks: opts.leadTicks || 60, // inputs may run at most 1 s ahead of server time
     ramp: opts.ramp || CONFIG.race.ramp,
     grid: opts.grid || null, // tests: a flat grid keeps riders identical

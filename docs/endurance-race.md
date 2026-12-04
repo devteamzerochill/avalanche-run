@@ -25,11 +25,11 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 **Entry and prize**
 - Entry costs Shards, the website's existing currency.
 - One fixed entry fee for every race, set on the server so it can be tuned without a game update.
-- 90% of the pot goes to the winner. The other 10% is a house fee paid to one Zero Chill account (`avalanche_race_config.house_user`, owner's decision 2026-11-24, DECISIONS 60). Until that account is set, the fee is burned (nobody receives it). Results show it as "Fee", or "Burned" while no account is set.
+- Two starters: first place receives the entire prize pool and there is no Zero Chill fee. Three or more starters: first, second and third receive 50%, 25% and 15%, and Zero Chill receives 10%. The fee is burned if no recipient is configured. Calculate whole Shards by rounding down the fee and first place, rounding down the combined first and second prizes, and leaving the rest for third. A tie pools the prizes for its occupied ranks, divides them equally, then assigns indivisible Shards in stable player ID order. The starting field determines payouts even if someone later disconnects. Shards have no cash-out, player transfers or ZCU conversion.
 
 **Race size**
-- 2 to 50 riders per race. If more than 50 check in, a second race opens in the same cycle.
-- Fewer than 2 checked in: no race, everyone is refunded.
+- 2 to 50 riders per race, both read from `avalanche_race_config` (`min_riders`, `max_riders`), so the website can change them without an update. The 51st check-in gets "race full" and waits for the next race; there is no second race in the same cycle (planned at first, never built).
+- Fewer than the minimum connected at the lock: no race, everyone is refunded.
 
 **Ending**
 - After a set time the avalanche speeds up and the slope gets denser until nobody can survive, so every race ends naturally (target: within about 4 minutes) and the next cycle starts on time.
@@ -47,15 +47,19 @@ Status: design agreed so far (2026-11-23); a local prototype is built (see "Prot
 - Tested: the race server suite rides a 5-rider grid race (slots, starts, death ticks agree, looks). In the browser against four Node riders: the lobby grid with tags and emotes, leaving the lobby, a full 5-rider race from the grid, and the intro stepped frame by frame (lobby shot, flyover, 3-2-1 behind the fox); fading and trails checked in numbers and one screenshot. Not yet seen: a phone, Safari, the banner animation (the hidden pane freezes CSS animations).
 - A rider who is out while at least two others still ride follows one of them (switchable with the arrows) until the results, and can still send quick chat. Leave goes back to the title.
 
-**Ties and disconnects**
-- Riders who die on the same simulation frame are ranked by distance travelled; only an exact tie on distance too splits the 90%.
-- A rider whose inputs stop arriving is out at their last confirmed frame. No refund.
+**Ties and disconnects** (DECISIONS 106)
+- Riders who die on the same simulation frame are ranked by distance travelled; an exact tie on distance shares the corresponding prizes.
+- A dropped connection keeps its seat for 20 s while Colyseus reconnects by itself (`onDrop` → `allowReconnection`). During a race the 3 s input grace still decides: a rider whose inputs fall 3 s behind is out at their last confirmed frame, with no refund. Back in time, the server says where its replay is (`resume`) and the phone resends from there; batches that overlap are trimmed, a batch with a gap asks for a resend instead of putting the rider out.
+- A rider not connected at the lock (the app closed, the connection never came back) is withdrawn and refunded before the race starts, instead of riding nothing and losing the fee.
+- Leaving the room on purpose mid-race counts as dying at the last confirmed frame.
+- Signal bars in the lobby (with the ping in ms) and on the race HUD card show the connection: the round trip to the race server every 2 s, the middle of the last three readings; green under 150 ms, yellow under 400 ms, red above that or with no answer for 3 s (DECISIONS 107). No warning or block at check-in (owner, 2026-12-03).
+- A restart or redeploy cancels and refunds, at start-up, every race the ledger still has open or racing (they belong to the process that is gone); a running process still only cancels races two cycles old.
 
 ## Needs from the website (Lovable)
 
 Shards are not in the API handoff. The race server needs server-only functions (never callable from the browser) to:
 - hold a player's entry fee at check-in (escrow),
-- pay the winner and the 10% house fee (burned while no house account is set),
+- pay the podium and the Zero Chill fee for races with at least three starters (burned if no recipient is set),
 - refund every entry when a race is cancelled.
 
 Until those exist, the local build uses stand-in test Shards.
@@ -78,6 +82,8 @@ Until those exist, the local build uses stand-in test Shards.
 - Done: `server/index.mjs` uses `defineServer`; `server/ecosystem.config.cjs` pins PM2 to one fork process; `@colyseus/tools` is installed (Colyseus hands `listen()` to it on Cloud); `npm run build` is a no-op. Names come from `avalanche_player_name` (local stand-in in `shards_wallet.sql`); `race_board` is PL/pgSQL so it can be created before that function exists.
 - Website path: the game asks the page for `race_token` and connects with it (`src/systems/host.js`). `tools/host-mock.html` has "Race on" and signs a local test account in to answer it. Checked: connect as the chosen account, signed out (no in-game sign-in button), back in.
 - **Deployed (2026-11-25):** app "Avalanche Run", one region (Singapore), at `https://sg-sgp-b4a82550.colyseus.cloud`. That address serves the game and the race: riders open `https://sg-sgp-b4a82550.colyseus.cloud/?portrait&live&race=here`. Every push to `main` redeploys it. The PC server and tunnel (`docs/race-from-this-pc.md`) are retired.
+
+Apply the podium migration on the backend before deploying the server and app code. Until the backend advertises podium support, the server uses the existing winner-only settlement and displays its rules.
 
 ## Colyseus Cloud setup (done 2026-11-25)
 
@@ -128,7 +134,7 @@ Built and tested on this PC with the local Supabase and test Shards. Nothing is 
 - In the race: place and gap in the HUD (other riders are carried forward to this phone's tick before comparing), an "X is out" side feed, name tags over the ghosts, the riders either side by name on the card, pass and gap lines in the side feed (DECISIONS 62), and a winner banner with confetti.
 - Names come from the account's display name (falling back to the email prefix). The race record (races, wins, Shards won) comes from the entries.
 - The client reconnects by itself (2 s doubling to 15 s), except after a refused sign-in. When the server rules a rider out (dropped, out of sync), the phone stops too and shows the out panel.
-- The race panel: a countdown hero with a time bar, pot / checked in / winner gets, a Check in button styled like Play (a "You're in" badge after), the record as tiles, and the rules as three lines. It uses the game's italic display type. The race UI is in en, es and zh.
+- The race panel: a countdown hero with a time bar, prize pool / checked in / first prize, a Check in button styled like Play (a "You're in" badge after), the record as tiles, and the rules as three lines. It uses the game's italic display type. The race UI is in en, es and zh.
 - The race HUD: a place card beside the pause button (place, riders left, ▲ lead over the next rider or ▼ distance to the leader), with a pack strip under it showing every rider still in within 100 m either side. Name tags use the callout style and the leader's has a crown; "X is out" callouts are coral with a ✖. Checked on screen in a live race (in Chinese): the card behind and in the lead, the strip, the tags and crown, and a win with the banner. The out callout was checked through its computed style, not caught in a screenshot.
 - Results: your own place as a hero card (gold, with your prize, when you win), a podium for the top three (medal, name, distance, time and how they went out; your column outlined), rows for 4th to 10th, and Prize / Burned chips. Riders who weren't in the race see the same podium under "Last race". Checked after a real 3-rider race: the content (place #3 of 3, podium order, prize 27, burned 3) and the layout by measurement (equal columns, stepped bars, no text overflow). The browser window was out of view, so no screenshot of it yet, and the winning version was not seen.
 - Smooth ghosts: along the slope, the drawn position moves every tick at a smoothed speed (from the last six updates, eased in over about a third of a second) and eases towards each new estimate, snapping only if more than 15 m off. Across and up, ghosts are drawn 8 ticks behind the newest update and blended between updates. Offline, on real sims with bursty 10 Hz updates and steady 60 fps frames, wobble along the slope fell from 5x the rider's real motion to about 2x (0.004 vs 0.002 m per frame), and sideways from 3x to under 2x. Cost: ghosts are drawn about 1.4 m behind where they really are on average (the HUD place and gap use the exact estimate). Not yet watched in the browser: the pane kept going hidden.
@@ -176,3 +182,20 @@ Built and tested on this PC with the local Supabase and test Shards. Nothing is 
 - A hidden tab stops sending inputs and is dropped after 3 s (as agreed: a drop is a death).
 - A bot written from scratch (not the game's own) is not detected; the check only catches riders who follow the shipped bot.
 - A bot win in a race shorter than about 10 s of steering is not judged (too little to tell). From 2026-11-24 a short win (fewer than 5 jumps) is judged on steering away from the centre line instead of jump timing; two real short-ish wins by the owner (24 s and 45 s) passed with a wide margin. That is still only three human rides in all, from one person; a player who rarely jumps has not been measured.
+
+## Bot review (DECISIONS 108)
+
+The race server scores how human every race winner's and every checked solo run's inputs look and stores it in `avalanche_ride_signals` (migration `20261204000000_ride_signals`, on zerochill.com drizzle `0369_avalanche_ride_signals`, live since 2026-12-04; one row per ride, flagged or not). Nothing is voided or held: a flagged row asks a person to look (`reviewed` takes their note).
+
+Signs (`server/humanity.mjs`, replayed in the game's own Sim):
+
+| Metric | Meaning | Flags when |
+|---|---|---|
+| `leadSd` | spread of jump timing before logs and ridges (s) | under 0.012 s over 8+ jumps |
+| `edgeSd` | spread of near-miss clearances (m) | under 0.02 m over 15+ near misses |
+| `maxHoldS` | longest exact off-centre steering hold (s) | over 20 s |
+| `changesPerSec`, `distinctTx` | input changes a second; steering positions used | stored only (keyboard players also steer in a few positions) |
+
+Calibration (2026-12-04, 3-minute rides on the race slope): the shipped Bot (20 seeds) jump spread 0.048-0.091 s, clearance spread 0.11-0.27 m, longest hold 4.8-8.7 s, 1.2-1.5 changes/s, 33-43 positions; the HumanBot (20) 0.036-0.163 s, 0.11-0.41 m, 0.4-1 s, 37-41 changes/s, 739-1217 positions; neither flagged. A home-made bot that steers with its own code and jumps 0.3 s before every log: jump spread 0.004-0.006 s, flagged on 10 of 10 mountains, while the shipped-bot check passed all 10. No human rides were recorded, so the thresholds start this loose; set them from the stored scores after a week or two of play.
+
+Reading it: `select created_at, kind, user_id, race_id, reasons, metrics from avalanche_ride_signals where flagged order by created_at desc;`

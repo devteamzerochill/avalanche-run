@@ -77,17 +77,35 @@ export class RaceClient {
     this.status = 'connecting';
     this.error = '';
     this.emit('status');
-    try {
+    // Each attempt has a number; a later attempt or a disconnect abandons this one.
+    const seq = (this.seq = (this.seq || 0) + 1);
+    const attempt = (async () => {
       const token = await getToken();
       if (!token) throw new Error('signed out');
       const Colyseus = await loadSdk();
       const client = new Colyseus.Client(raceServer());
-      const room = await client.join('endurance', { token });
+      return client.join('endurance', { token });
+    })();
+    // A step can stall instead of failing (iOS pauses the network while the sign-in sheet
+    // is open), which left the lobby on "Connecting" for good: give up after 30 s and retry
+    // (long enough for a slow join on weak data, measured up to ~15 s at an iPhone's launch).
+    let timer;
+    const limit = new Promise((resolve, reject) => (timer = setTimeout(() => reject(new Error('timed out')), 30000)));
+    // A join that lands after its attempt was abandoned leaves the room again at once.
+    attempt.then((room) => seq !== this.seq && room.leave(), () => {});
+    try {
+      const room = await Promise.race([attempt, limit]);
+      clearTimeout(timer);
+      if (seq !== this.seq) return;
       this.room = room;
       this.status = 'online';
       this.tries = 0;
       this.wire(room);
+      this.startPing(room);
     } catch (err) {
+      clearTimeout(timer);
+      if (seq !== this.seq) return;
+      this.seq++; // a timed-out join that lands later is left at once
       this.status = 'error';
       this.error = (err && err.message) || String(err);
       this.retry();
@@ -95,8 +113,8 @@ export class RaceClient {
     this.emit('status');
   }
 
-  // Lost the server (restart, network): keep trying, slower each time. A drop
-  // during a race still counts as out; this only gets the player back in the lobby.
+  // Lost the server for good (restart, or a drop that didn't reconnect in time): keep
+  // trying, slower each time. This only gets the player back in the lobby.
   retry() {
     // Refused sign-ins don't fix themselves; the player signs in again.
     if (!this.wanted || /signed in elsewhere|signed out|sign in to race/.test(this.error)) return;
@@ -113,6 +131,7 @@ export class RaceClient {
 
   disconnect() {
     this.wanted = false;
+    this.seq = (this.seq || 0) + 1; // abandon an attempt still under way
     clearTimeout(this.retryT);
     const room = this.room;
     this.room = null;
@@ -172,6 +191,7 @@ export class RaceClient {
       // The last race's results stay up (Results tab) until this race's arrive.
       this.race = m;
       this.snap = null;
+      this.rows = new Map(); // latest position row of every rider (far ones arrive less often)
       this.left = m.riders.length;
       this.emit('countdown', m);
     });
@@ -181,12 +201,19 @@ export class RaceClient {
       this.snap = m;
       this.snapAt = performance.now();
       this.left = m.left;
+      for (const row of m.r) this.rows.set(row[0], row);
       this.emit('riders', m);
     });
     room.onMessage('results', (m) => {
       this.results = m;
       this.emit('results', m);
     });
+    // A dropped connection: Colyseus reconnects by itself while the server holds the seat
+    // (status stays online; the lobby and race stay open). 'resume' says where the server's
+    // replay of this rider is, so lost inputs can be sent again.
+    room.onDrop(() => this.room === room && (this.setNet('bad', null), this.emit('drop')));
+    room.onReconnect(() => this.room === room && this.emit('back'));
+    room.onMessage('resume', (m) => this.emit('resume', m));
     room.onLeave((code) => {
       if (this.room !== room) return; // a room we left on purpose
       this.room = null;
@@ -195,6 +222,40 @@ export class RaceClient {
       this.retry();
       this.emit('status');
     });
+  }
+
+  // Connection quality for the signal bars (lobby and race HUD): the round trip to the race
+  // server every 2 s, the middle of the last three readings. good < 150 ms, weak < 400 ms,
+  // bad above that or when no answer comes for 3 s (a dropped connection).
+  startPing(room) {
+    clearInterval(this.pingT);
+    this.samples = [];
+    this.pingSent = 0;
+    this.pingT = setInterval(() => {
+      if (this.room !== room) return clearInterval(this.pingT);
+      const now = performance.now();
+      if (this.pingSent && now - this.pingSent > 3000) this.setNet('bad', null);
+      if (!this.pingSent) this.pingSent = now;
+      room.ping((ms) => {
+        this.pingSent = 0;
+        this.samples = this.samples.concat(ms).slice(-3);
+        const mid = [...this.samples].sort((a, b) => a - b)[Math.floor(this.samples.length / 2)];
+        this.setNet(mid < 150 ? 'good' : mid < 400 ? 'weak' : 'bad', Math.round(mid));
+        room.send('net', { ms: Math.round(mid) }); // the server's input grace follows it
+      });
+    }, 2000);
+  }
+
+  setNet(q, ms) {
+    if (q === this.net && ms === this.netMs) return;
+    this.net = q;
+    this.netMs = ms;
+    this.emit('net');
+  }
+
+  // Every rider's latest row, near or far (the server sends far riders less often).
+  allRows() {
+    return this.rows ? [...this.rows.values()] : [];
   }
 
   emit(type, m) {

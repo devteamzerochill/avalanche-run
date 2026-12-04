@@ -1,5 +1,8 @@
 # Avalanche Run: multiplayer race for zerochill.com
 
+**Podium settlement handoff (2026-12-04).** Apply `supabase/migrations/20261204010000_race_podium.sql` before deploying the updated race server. Two starters pay the full prize pool to first place with a 0% Zero Chill fee. With three or more starters, prizes are 50% / 25% / 15% and the fee is 10%. Use the existing house account for the fee. The migration uses the existing shared Shards ledger. Confirm separately that the live wallet blocks cash-out, transfers between players and any ZCU exchange. Update the published race rules before enabling the new settlement. The original launch details below document the previous winner-only payout.
+
+
 **Status (2026-11-24): the ledger is live.** With the backend team's go-ahead we applied it ourselves through Lovable (migration 0310), with the wallet functions on `reward_entries`, a race server account instead of the service key, and the house account set. Races run on Colyseus Cloud since 2026-11-25 (`wss://sg-sgp-b4a82550.colyseus.cloud`). Still open from this handoff: the page changes (section 4) once the game moves onto the site, and the Terms (section 5).
 
 What the zerochill.com backend and page need so the multiplayer race can run against the real site. Players pay a Shards entry fee to check in, everyone rides the same mountain live every 5 minutes, and the last rider standing wins 90% of the pot. The other 10% is a house fee paid to one Zero Chill account. Fewer than 2 riders, or a win that follows the game's own bot, refunds everyone.

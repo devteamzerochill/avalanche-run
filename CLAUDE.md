@@ -44,11 +44,12 @@ Redeploys cost nothing extra: Colyseus Cloud bills per server plan per month (ch
   - `mobile/android/keystore.properties` and the keystore (the owner's);
   - for `/build-apps`: `npm install` in `mobile/`, the Android SDK and JDK 21 (see the skill's Windows notes).
 
-To regenerate the shipped models, extract the artist's two ZIPs and run these commands on macOS. Keep the environment's base maps beside `AREnvironment.fbx`.
+To regenerate the shipped models, extract the artist’s archives and run the commands below on macOS. Keep each FBX with its supplied textures. The tree converter uses the `cwebp` command-line encoder from libwebp.
 
 ```sh
 node tools/fox-model.mjs /path/to/AR_Fox.fbx
 node tools/scene-models.mjs /path/to/AR_Snowboard.fbx /path/to/AREnvironment.fbx
+node tools/tree-models.mjs /path/to/TreeGroup.fbx
 ```
 
 Build outputs in `dist/`:
@@ -62,7 +63,7 @@ Useful query flags: `?bot=1`, `?seed=123`, `?test`, `?ad`, `?portrait`, `?fps`, 
 
 ## Before releasing the phone apps
 
-**In-app purchases still use the backend's Test route.** `CONFIG.store.api` in `src/config.js` is `https://zerochill.com/api/avalanche/iap/test`. It accepts only license-tester and Sandbox/TestFlight purchases, records them as `env: test` and never credits real Shards. A store release must switch it to `https://zerochill.com/api/avalanche/iap/prod` (same contract) and rebuild. Do this only after the backend team confirms the Production route is on; until then it answers 403 `iap_off`, which leaves real buyers paid but ungranted. Then buy a Shard pack on the release build and check that real Shards arrive (the toast, the wallet, `credited` and `balance`). Raise this whenever a release, a store submission or a production build comes up. Every other release item, and the owner's order of work (iOS ads, then iOS purchases, then the rest), is in `docs/store-readiness.md` (owner, 2026-12-02).
+**In-app purchases use the backend's Production route** (since 2026-12-04, when the backend team switched it on): `CONFIG.store.api` in `src/config.js` is `https://zerochill.com/api/avalanche/iap/prod`, and real purchases grant real Shards. On Production, Apple Sandbox purchases are accepted only for the App Review demo account `avalanche_qa05@example.com` (keep its password to Apple and whoever does the final check; the backend removes the exception once the app is approved), and Google license-tester purchases are refused, so checking Android takes a real purchase refunded afterwards. For test purchases from other accounts, a local build can point at `https://zerochill.com/api/avalanche/iap/test` (never credits real Shards). Before submitting, attach the Remove Ads and Shard pack purchases to the app version sent to App Review. Every other release item, and the owner's order of work, is in `docs/store-readiness.md` (owner, 2026-12-02).
 
 ## zerochill.com integration
 
@@ -85,7 +86,7 @@ The game is published at https://claude.ai/artifact/JnTQMKbipLCs5inWNdTe4D (vers
 ## Architecture in one breath
 
 - `src/core/`: deterministic sim (fixed 60 Hz, only + − × ÷ √, seed + inputs → replay). `course.js` plans a safe line first. `bot.js` has the test `Bot` and the `HumanBot` (reaction delay, spring finger, lazy carves, air tricks, `distracted`). Bump `CONFIG.version` if sim rules change. For drawing, `main.js` carries the rider forward by the part of a tick not yet simulated (`this.lead`); anything else drawn relative to `sim.dist` (ghosts, race riders) must add its own speed × `lead`, or it shakes against the rider.
-- `src/render/`: toon materials + inverted-hull ink outlines, GPU terrain, avalanche lobe, particles. `rider.js` solves the board and riding poses; `fox.js` turns the artist's skinned fox bones to the IK targets. `props.js` instances full pine meshes on the piste and along its inner verge. The outer scenery uses four intersecting planes textured from four views of the artist’s tree. Choose the tree representation by its position across the slope so it stays consistent as the rider approaches (DECISIONS 102).
+- `src/render/`: toon materials + inverted-hull ink outlines, GPU terrain, avalanche lobe, particles. `rider.js` solves the board and riding poses; `fox.js` turns the artist's skinned fox bones to the IK targets. `props.js` instances the artist’s three individual trees on the piste and inner verge and three forest groups farther out. Each placement keeps its assigned artwork as the rider approaches (DECISIONS 109).
 - `src/systems/`: audio (samples + synth SFX + procedural chiptune), save, meta, input, i18n (en/es/zh), perf, record, host (zerochill.com bridge).
 - `src/ui/`: DOM HUD and menus, `style.css`, `frame.js` (portrait frame: fixed 450×800 layout scaled to fit on screens wider than 9:16).
 
