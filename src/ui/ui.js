@@ -15,6 +15,10 @@ const NO_ADS_ICON = '<svg class="no-ads-ico" viewBox="0 0 32 32" aria-hidden="tr
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+function foxBadgeSrc() {
+  return window.__ASSETS__?.foxBadge ? 'data:image/webp;base64,' + window.__ASSETS__.foxBadge : 'assets/brand/zero-chill-logo.webp';
+}
+
 function press(el, fn) {
   // The browser cancels a click when a tap becomes a scroll. Keep keyboard
   // focus on the control so players can continue through the menu with Tab.
@@ -77,7 +81,7 @@ export class UI {
   constructor(hooks) {
     this.hooks = hooks;
     this.el = {};
-    for (const id of ['hud', 'distNum', 'hudFlakes', 'hudSpeed', 'meter', 'meterFill', 'combo', 'banner', 'bannerBig', 'bannerSmall', 'ring', 'hint', 'hand', 'hintText', 'jumpBtn', 'title', 'panel', 'panelTitle', 'panelBody', 'pause', 'end', 'toasts', 'loader', 'frost', 'flash', 'speedfx', 'titleCta', 'endCta', 'navDot']) this.el[id] = $(id);
+    for (const id of ['hud', 'distNum', 'hudMetres', 'hudFlakes', 'hudSpeed', 'meter', 'meterFill', 'combo', 'banner', 'bannerBig', 'bannerSmall', 'ring', 'hint', 'hand', 'hintText', 'jumpBtn', 'title', 'panel', 'panelTitle', 'panelBody', 'pause', 'end', 'toasts', 'loader', 'frost', 'flash', 'speedfx', 'titleCta', 'endCta', 'navDot']) this.el[id] = $(id);
     this.cache = {};
     // Some WebViews (BlueStacks) keep the logo as first drawn during its intro,
     // with "RUN" squashed over its shadow, until something hides it. Hide it
@@ -248,7 +252,6 @@ export class UI {
     $('tFlakes').textContent = p.flakes;
     this.el.navDot.classList.toggle('on', p.missions.active.some((m) => m.done));
     this.storePromo();
-    this.tickDaily();
   }
 
   // Title store promo (apps only, where the stores sell): No ads until it's owned, and Shards
@@ -301,12 +304,20 @@ export class UI {
   }
 
   // The website's shared Daily Reward bar for this game. Eligibility, caps and
-  // thresholds belong to the server; the game only displays them. On the title
-  // it is a thin bar on the Missions button; the full bar opens the Missions panel.
+  // thresholds belong to the server; the title shows the target and Missions
+  // shows the XP earned toward the daily cap.
   dailyReward() {
     const h = this.host();
     const b = h && h.bar;
     const mini = $('navReward');
+    const card = $('tTodaysBar');
+    const showTarget = !!(b && b.label && Number(b.threshold) > 0);
+    card.classList.toggle('hidden', !showTarget);
+    if (showTarget) {
+      $('tBarTarget').textContent = b.label;
+      $('tBarStatus').textContent = b.cleared ? '✓ ' + t('reward.cleared') : '';
+      card.classList.toggle('cleared', !!b.cleared);
+    }
     mini.classList.toggle('hidden', !b);
     this.rewardHtml = '';
     if (!b) return;
@@ -317,13 +328,15 @@ export class UI {
     mini.firstChild.style.width = pct + '%';
     mini.classList.toggle('cleared', !!b.cleared);
     this.rewardHtml =
-      `<div class="daily-reward${b.cleared ? ' cleared' : ''}${full ? ' max' : ''}"><div class="dr-top">` +
-      `<span class="dr-label">${b.cleared ? '✓' : '🎁'} ${esc(b.label || t('reward.title'))}</span>` +
-      `<span class="dr-xp">${esc(full ? t('reward.max') : t('reward.today', { a: got, b: max }))}</span></div>` +
+      `<div class="daily-reward${b.cleared ? ' cleared' : ''}"><div class="dr-top"><i class="quest-flag" aria-hidden="true"></i><div class="pass-copy">` +
+      `<span class="card-kicker">${esc(t(showTarget ? 'reward.todaysBar' : 'reward.title'))}</span>` +
+      (showTarget ? `<strong>${esc(b.label)}</strong>` : '') + '</div>' +
+      (b.cleared ? `<span class="quest-status">✓ ${esc(t('reward.cleared'))}</span>` : '') + '</div>' +
+      `<div class="dr-xp">${esc(full ? t('reward.max') : t('reward.today', { a: got, b: max }))}</div>` +
       `<div class="bar"><i style="width:${pct}%"></i></div></div>`;
   }
 
-  // Live test mode only: who is signed in to the real backend.
+  // The direct backend owns sign-in in the apps and standalone live mode.
   live() {
     const h = this.host();
     return h && h.live ? h.live : null;
@@ -333,12 +346,13 @@ export class UI {
     const el = $('tAccount');
     const live = this.live();
     el.classList.toggle('hidden', !live);
-    // A small chip in the top bar: just the icon when signed in (the panel says who).
     if (live) {
-      el.textContent = live.session ? '👤' : '🔑 ' + t('acct.chip');
-      el.title = live.session ? t('acct.as', { e: live.email }) : t(APP ? 'acct.chip' : 'acct.signInToSave');
-      el.setAttribute('aria-label', el.title);
-      el.classList.toggle('in', !!live.session);
+      const fox = $('tAccountFox');
+      if (!fox.hasAttribute('src')) fox.src = foxBadgeSrc();
+      const label = live.session ? t('acct.profile') : t('acct.chip');
+      $('tAccountLabel').textContent = live.session ? label : 'Zero Chill';
+      $('tAccountName').textContent = live.session ? live.riderName : label;
+      el.title = live.session ? live.riderName : t(APP ? 'acct.chip' : 'acct.signInToSave');
     }
   }
 
@@ -705,18 +719,6 @@ export class UI {
     return html;
   }
 
-  tickDaily() {
-    const now = new Date();
-    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    const s = Math.max(0, Math.floor((next - now.getTime()) / 1000));
-    const pad = (n) => String(n).padStart(2, '0');
-    const txt = t('title.daily') + ' · ' + t('title.resets', { t: pad(Math.floor(s / 3600)) + ':' + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60) });
-    if (this.cache.daily !== txt) {
-      this.cache.daily = txt;
-      $('tDaily').textContent = txt;
-    }
-  }
-
   // Only the frontmost surface accepts input. Settings can sit over Pause,
   // and a system prompt can sit over either one.
   syncLayers() {
@@ -742,13 +744,14 @@ export class UI {
     this.syncLayers();
   }
 
-  hud(score, flakes, kmh, danger, combo, comboLeft) {
+  hud(score, metres, flakes, kmh, danger, combo, comboLeft) {
     if (Math.floor(score / 100) !== this.cache.hundred) {
       this.cache.hundred = Math.floor(score / 100);
       this.tick('distNum');
     }
     if (this.cache.hudFlakes !== String(flakes)) this.tick('hudFlakes');
     this.set('distNum', String(score));
+    this.set('hudMetres', String(metres));
     this.set('hudFlakes', String(flakes));
     this.set('hudSpeed', String(kmh));
     const pct = Math.round(danger * 100);
@@ -1223,10 +1226,14 @@ export class UI {
     const warn = APP ? `<p class="note">${esc(t('acct.appNote'))}</p>` : `<p class="note warn">${esc(t('acct.warn'))}</p>`;
     const join = APP ? `<p class="note">${esc(t('acct.noAccount'))} <a href="https://zerochill.com/register" target="_blank" rel="noopener" id="acctJoin">${esc(t('acct.createOnSite'))}</a></p>` : '';
     if (live.session) {
+      const stats = this.host().profile;
+      const stat = (value, label) => `<div><span>${esc(t(label))}</span><b>${value == null ? '…' : esc(value.toLocaleString(getLang()))}</b></div>`;
       body.innerHTML =
-        `<div class="row"><div class="ico">👤</div><div class="grow"><h3>${esc(t('acct.signedIn'))}</h3><p>${esc(live.email)}</p></div></div>` +
-        warn +
-        `<button class="btn" id="acctOut">${esc(t('acct.signOut'))}</button>`;
+        `<div class="rider-identity"><img class="fox-badge" width="60" height="60" alt="" src="${foxBadgeSrc()}"><div class="pass-copy">` +
+        `<span class="card-kicker">Zero Chill</span><strong id="acctName">${esc(live.riderName)}</strong><span class="rider-email">${esc(live.email)}</span></div></div>` +
+        `<div class="tiles profile-stats">${stat(stats?.best, 'title.best')}${stat(stats?.streak, 'streak.title')}</div>` +
+        (APP ? '' : warn) +
+        `<button class="btn ghost" id="acctOut">${esc(t('acct.signOut'))}</button>`;
       press($('acctOut'), () => this.hooks.signOut().then(() => this.renderPanel()));
       return;
     }
@@ -1475,7 +1482,7 @@ export class UI {
     const focusSelector = body.contains(focused) && (focused.id ? '#' + CSS.escape(focused.id) :
       key && '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]');
     const p = this.profile();
-    const titles = { firstRide: 'slide.overview', overview: 'slide.overview', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
+    const titles = { firstRide: 'slide.overview', overview: 'slide.overview', practiceResult: 'ft.results', lobby: 'lobby.title', race: 'race.title', account: this.live()?.session ? 'acct.profile' : 'acct.title', how: 'how.title', missions: 'missions.title', shop: 'shop.title', ranks: 'ranks.title', settings: 'settings.title' };
     // With races on, Ranks has two tabs: today's mountain and the race leaders.
     const raceRanks = name === 'ranks' && !!this.raceClient();
     const ranksTab = raceRanks ? this.ranksTab || 'daily' : 'daily';
