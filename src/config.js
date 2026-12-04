@@ -3,8 +3,7 @@
 // window.__PARAMS for the playable-ad build (see applyParams below).
 
 export const CONFIG = {
-  // Website team supplies the /api/v1 base URL when the shared config service is live.
-  remoteConfig: { baseUrl: null, gameId: 'avalanche-run', iosStoreId: null },
+  remoteConfig: { baseUrl: 'https://zerochill.com/api/v1', gameId: 'avalanche-run', iosStoreId: '6841979680' },
   // zerochill.com backend (Lovable Cloud). Public values only: the URL and the
   // anon key already ship to every visitor of the site. Used only with ?live.
   // `profile` marks a backend that has the slice 1 profile APIs

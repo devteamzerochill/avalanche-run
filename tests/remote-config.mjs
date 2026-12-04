@@ -76,9 +76,13 @@ test('native launch waits for Retry, offers the store, then boots once when the 
     return elements.get(id);
   };
   let started = 0, opened;
+  const removeListener = t.mock.fn();
   const windowStub = {
     __APP: true,
-    Capacitor: { getPlatform: () => 'android', Plugins: { App: { getInfo: async () => info } } },
+    Capacitor: { getPlatform: () => 'android', Plugins: { App: {
+      getInfo: async () => info,
+      addListener: () => ({ remove: removeListener }),
+    } } },
     open: url => { opened = url; },
   };
   const oldConfig = CONFIG.remoteConfig;
@@ -110,6 +114,7 @@ test('native launch waits for Retry, offers the store, then boots once when the 
   documentStub.dispatchEvent(new Event('visibilitychange'));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(started, 1);
+  assert.equal(removeListener.mock.callCount(), 1);
   assert.equal(elements.get('versionGate').open, false);
   assert.equal(elements.get('app').inert, false);
 });

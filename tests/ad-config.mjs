@@ -33,6 +33,7 @@ test('run interval, UTC free runs, gap, switch, policy freshness and ownership a
   ads.on = true;
   ads.noAds = false;
   ads.policy = { interstitialsEnabled: true, everyRuns: 3, gapSeconds: 120, freeRunsPerDay: 2 };
+  ads.policyUntil = Date.now() + 60000;
   let calls = 0;
   ads.p = { showInterstitial: async () => ({ shown: ++calls === 2 }) };
   ads.runEnded('2030-01-01');

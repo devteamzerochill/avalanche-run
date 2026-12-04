@@ -96,7 +96,7 @@ export function checkLaunchVersion(query, startGame) {
     document.addEventListener('visibilitychange', onReturn);
     const appPlugin = window.Capacitor?.Plugins?.App;
     if (appPlugin?.addListener) {
-      appPlugin.addListener('resume', check).then(listener => {
+      Promise.resolve(appPlugin.addListener('resume', check)).then(listener => {
         if (finished) listener.remove();
         else resumeListener = listener;
       }).catch(() => {}); // Retry and visibilitychange still work without native events.
