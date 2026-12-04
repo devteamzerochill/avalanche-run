@@ -398,7 +398,8 @@ body.reduced .lg-puff,body.reduced .lg-streak{animation:none}
 #title .title-top,#title .logo{position:absolute}
 .logo{animation:logoin .9s cubic-bezier(.2,1.5,.4,1) both,logobob 3.2s 1s ease-in-out infinite}
 @keyframes logoin{0%{transform:translateY(-70%) scale(.5) rotate(-12deg);opacity:0}100%{transform:none;opacity:1}}
-@keyframes logobob{50%{transform:translateY(-7px) rotate(.8deg)}}
+/* A translation-only bob keeps the layered logo smooth on older Android WebViews. */
+@keyframes logobob{from,to{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7px,0)}}
 .tag{animation:slideR .5s .1s both}
 .bests div:nth-child(1){animation:slideL .5s .15s both}
 .bests div:nth-child(2){animation:popin .5s .22s both}
@@ -817,7 +818,7 @@ body.has-race :is(.todays-bar,.play-card,.nav){width:calc(5*var(--nav-button-wid
 .pc{display:flex;flex-direction:column;align-items:center}
 body:not(.has-race) .pc-solo .pc-head,body:not(.has-race) .pc-solo .pc-mid{display:none}
 body.has-race .pc{flex:1 1 0;min-width:0;gap:calc(6px*var(--s));padding:calc(9px*var(--s)) calc(8px*var(--s)) calc(9px*var(--s));border-radius:18px;box-shadow:0 6px 0 rgba(12,28,53,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:rise .5s .12s both}
-body.has-race .pc-solo{background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 22%,rgba(12,28,53,.82)),rgba(12,28,53,.86) 65%);border:2.5px solid color-mix(in srgb,var(--accent) 70%,transparent)}
+body.has-race .pc-solo{background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 22%,rgba(12,28,53,.82)),rgba(12,28,53,.86) 65%);border:2.5px solid var(--accent)}
 .pc-race{cursor:pointer;background:linear-gradient(160deg,color-mix(in srgb,var(--reward) 24%,rgba(12,28,53,.82)),rgba(12,28,53,.86) 65%);border:2.5px solid var(--reward);box-shadow:0 6px 0 rgba(12,28,53,.45),0 0 20px color-mix(in srgb,var(--reward) 25%,transparent)}
 .pc-head{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:calc(22px*var(--s))}
 .pc-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:calc(14px*var(--s));font-weight:900;font-style:italic;letter-spacing:.5px;white-space:nowrap;-webkit-text-stroke:calc(3px*var(--s)) var(--ink);paint-order:stroke fill}
