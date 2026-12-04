@@ -1178,3 +1178,6 @@ body.reduced .tp-card,body.reduced .nav-promo{animation:none}
 .rh-card{position:relative}
 .rh-card .net{position:absolute;top:6px;right:8px;margin:0}
 body.reduced .net.q-bad{animation:none}
+/* Chromium before 123 ignores paint-order on HTML text: draw the outline with shadows instead (main.js). */
+html.no-po *{-webkit-text-stroke-width:0!important}
+html.no-po :is(.dist,#bannerBig,#bannerSmall,#logo1,#logo2,.end-card h2,.end-score b,.card h2,#meter span,.newbest,.zname,.race-hero .clock,.pod i,.pc-head b,.pc-mid>b,.rc-clock,.tp-card small){text-shadow:-1.5px -1.5px 0 var(--ink),1.5px -1.5px 0 var(--ink),-1.5px 1.5px 0 var(--ink),1.5px 1.5px 0 var(--ink),0 calc(3px*var(--s)) 0 var(--ink)}
