@@ -129,7 +129,7 @@ fs.writeFileSync(path.join(dist, 'app/index.html'), page(`<style>${css}</style>`
 ` + gameTag));
 
 // --- single-file playable ---
-const assets = { ...imageAssets };
+const assets = { ...imageAssets, foxBadge: fs.readFileSync(path.join(root, 'assets/brand/zero-chill-logo.webp')).toString('base64') };
 for (const f of audio) assets[f.replace('.mp3', '')] = fs.readFileSync(path.join(audioDir, f)).toString('base64');
 const adConfig =
   '<script>window.__AD_BUILD=true;window.__NETWORK="universal";window.__STORE=window.__STORE||{"ios":"","android":""};' +

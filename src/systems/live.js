@@ -118,8 +118,10 @@ export class LiveBackend {
   }
 
   saveSession(s) {
+    const previousId = this.session?.user?.id;
     // kind 'oauth': from Zero Chill sign-in, refreshed at the OAuth token endpoint.
     this.session = s && s.access_token ? { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (s.expires_in || 3600), user: s.user ? { id: s.user.id, email: s.user.email } : null, kind: s.kind || 'password' } : null;
+    if (previousId !== this.session?.user?.id) this.nameLookup = null;
     try {
       if (this.session) store().setItem(SESSION_KEY, JSON.stringify(this.session));
       else store().removeItem(SESSION_KEY);
@@ -224,13 +226,30 @@ export class LiveBackend {
     else w.resolve();
   }
 
-  // The name players know them by on zerochill.com, for the welcome after signing in.
-  async playerName() {
-    const u = this.session && this.session.user;
-    if (!u) return '';
-    const rows = await this.call('GET', '/rest/v1/profiles?select=display_name,username&id=eq.' + u.id, null, true).catch(() => null);
-    const r = Array.isArray(rows) ? rows[0] : null;
-    return (r && (r.display_name || r.username)) || (u.email || '').split('@')[0];
+  get riderName() {
+    return this.nameLookup?.name || (this.email || '').split('@')[0];
+  }
+
+  // The profile and welcome share one lookup, including after restoring a session.
+  playerName() {
+    const id = this.session?.user?.id;
+    if (!id) return Promise.resolve(this.riderName);
+    if (this.nameLookup) return this.nameLookup.promise;
+    const lookup = this.nameLookup = {};
+    lookup.promise = this.call('GET', '/rest/v1/profiles?select=display_name,username&id=eq.' + encodeURIComponent(id), null, true)
+      .catch(() => null)
+      .then((rows) => {
+        if (this.nameLookup !== lookup) return ''; // signed out or switched accounts while waiting
+        if (!rows) {
+          this.nameLookup = null; // let the next refresh retry after a connection failure
+          return this.riderName;
+        }
+        const initial = this.riderName;
+        lookup.name = rows[0]?.display_name?.trim() || rows[0]?.username?.trim();
+        if (this.riderName !== initial) this.onRiderName?.();
+        return this.riderName;
+      });
+    return lookup.promise;
   }
 
   async signIn(email, password) {
@@ -258,11 +277,12 @@ export class LiveBackend {
     const renew = s.kind === 'oauth' ? this.oauthToken({ grant_type: 'refresh_token', refresh_token: s.refresh_token, client_id: this.sso ? this.sso.clientId : CONFIG.online.sso.clientId }).then((n) => ({ ...n, kind: 'oauth', user: n.user || tokenUser(n.access_token) || s.user })) : this.auth('refresh_token', { refresh_token: s.refresh_token });
     this.refreshing = renew
       .then((n) => {
+        if (this.session !== s) return false;
         this.saveSession(n);
         return true;
       })
       .catch((err) => {
-        if (err.status >= 400 && err.status < 500) this.saveSession(null);
+        if (this.session === s && err.status >= 400 && err.status < 500) this.saveSession(null);
         return false;
       })
       .finally(() => (this.refreshing = null));
@@ -320,13 +340,19 @@ export class LiveBackend {
   }
 
   async pushAll() {
+    const id = this.session?.user?.id;
     this.send({ type: 'session', signedIn: !!this.session });
+    if (id) this.playerName();
     const [board, bars, best, profile] = await Promise.all([
       this.rpc('landing_board', { p_game: GAME, p_limit: 25 }).catch(() => null),
       this.rpc('daily_pop_bars', {}).catch(() => null),
       this.dailyBest().catch(() => null),
       this.profileApi && this.session ? this.rpc('get_avalanche_profile', {}, true).catch(() => null) : null,
     ]);
+    if (id !== this.session?.user?.id) {
+      if (!this.session) this.send({ type: 'session', signedIn: false });
+      return;
+    }
     if (this.profileApi) this.send({ type: 'profile', profile });
     this.send({ type: 'board', board });
     this.send({ type: 'bars', bar: Array.isArray(bars) ? bars.find((b) => b && b.game_id === GAME) || null : null });
