@@ -558,7 +558,7 @@ export class UI {
   racePanel(body) {
     const R = this.raceClient();
     if (!R) return (body.innerHTML = '');
-    const rules = `<p class="note">${esc(t('race.rules'))}</p>`;
+    const rules = `<p class="note">${esc(this.raceRules())}</p>`;
     if (!this.raceSignedIn()) {
       // On the website the page owns sign-in; only the in-game test sign-in has a button.
       body.innerHTML = `<p class="note">${esc(t('race.signin'))}</p>` + rules + (this.live() ? `<button class="btn primary" id="raceSignIn">${esc(t('acct.signIn'))}</button>` : '');
@@ -582,13 +582,16 @@ export class UI {
     const done = R.results && R.race && R.results.race === R.race.id;
     const back = game && game.inRace && game.out ?`<button class="btn primary" id="raceBack">${esc(t('race.back'))}</button>` : '';
     if (tab === 'race') {
-      html += `<details class="guide-topic"><summary>${esc(t('race.how.title'))}</summary><p>${esc(t('race.rules'))} ${esc(t('race.autoStart'))}</p></details>`;
+      html += `<details class="guide-topic"><summary>${esc(t('race.how.title'))}</summary><p>${esc(this.raceRules())} ${esc(t('race.autoStart'))}</p></details>`;
       // Out of the race, waiting for the others.
       if (R.race && !done && game && game.out) html += `<div class="race-hero out"><span class="lbl">${esc(t('race.outAt'))}</span><b class="clock">${game.dist} m</b><p data-left>${esc(t('race.waiting', { n: R.left }))}</p></div>`;
       if (R.next) {
         const fee = R.next.fee;
         const left = R.next.startAt - R.now();
-        html += `<div class="race-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('race.nextIn'))}</span><b class="clock" data-until="${R.next.startAt}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div><div class="tiles">${tile('💎 ' + R.next.pot, 'race.pot') + tile(R.next.riders, 'race.ridersIn') + tile(Math.floor((R.next.pot * (R.next.prizePct || 0)) / 100), 'race.winnerGets')}</div></div>`;
+        const { podium, riders, pot, prizePct } = R.next;
+        const firstPrize = podium && riders < 2 ? '–' :
+          Math.floor(pot * (podium ? (riders === 2 ? 100 : 50) : prizePct || 0) / 100);
+        html += `<div class="race-hero${left < 10000 ? ' soon' : ''}" data-hero><span class="lbl">${esc(t('race.nextIn'))}</span><b class="clock" data-until="${R.next.startAt}">${esc(clockText(left))}</b><div class="tbar"><i data-bar style="width:${this.raceBar(left)}%"></i></div><div class="tiles">${tile('💎 ' + R.next.pot, 'race.pot') + tile(R.next.riders, 'race.ridersIn') + tile(firstPrize, 'race.winnerGets')}</div></div>`;
         if (R.next.in) html += `<div class="race-in"><b>${esc(t('race.youreIn'))}</b><p>${esc(t('race.autoStart'))}</p></div>`;
         else if (R.balance != null && R.balance < fee) html += `<button class="btn primary big race-go" disabled>${esc(t('race.checkin', { fee }))}</button><p class="note err">${esc(t('race.lowShards'))}</p>`;
         else html += `<button class="btn primary big race-go" id="raceCheckIn">${esc(t('race.checkin', { fee }))}</button>`;
@@ -643,12 +646,18 @@ export class UI {
     return R && R.next && R.next.prizePct != null ? R.next.prizePct : R && R.prizePct != null ? R.prizePct : null;
   }
 
+  raceRules() {
+    return t(this.raceClient()?.next?.podium ? 'race.podiumRules' : 'race.rules');
+  }
+
   raceRule2(R) {
+    if (R?.next?.podium) return t('race.podiumSplit');
     const p = this.racePct(R);
     return p == null ? t('race.rule2n') : t('race.rule2', { p });
   }
 
   raceRule3(R) {
+    if (R?.next?.podium) return t('race.duelSplit');
     const p = this.racePct(R);
     return p == null ? t('race.rule3n') : t('race.rule3', { b: 100 - p });
   }
@@ -673,14 +682,14 @@ export class UI {
       const above = !won && S.find((x) => x.place === mine.place - 1);
       const gap = above && above.tick > mine.tick ? (above.tick - mine.tick) / 60 : 0;
       const by = gap ? `<small class="race-by">${esc(t('race.outlasted', { name: above.name, s: gap < 1 ? gap.toFixed(2) : gap.toFixed(1) }))}</small>` : '';
-      html += `<div class="race-hero res${won ? ' won' : ''}"><b class="clock">#${mine.place}</b><div><span class="lbl">${esc(t(won ? 'race.winner' : 'race.placeLbl'))}</span><p>${esc(won ? t('race.youWon', { n: m.each }) : t('race.ofN', { n: S.length }))}</p>${by}</div></div>`;
+      html += `<div class="race-hero res${won ? ' won' : ''}"><b class="clock">#${mine.place}</b><div><span class="lbl">${esc(t(won ? 'race.winner' : 'race.placeLbl'))}</span><p>${esc(won ? t('race.youWon', { n: mine.payout ?? m.each }) : t('race.ofN', { n: S.length }))}</p>${by}</div></div>`;
     } else html += `<h4 class="race-sec">${esc(t('race.results'))}</h4>`;
 
     const medal = (p) => ['🥇', '🥈', '🥉'][p - 1] || p;
     const top = S.slice(0, 3);
     const order = top.length === 3 ? [top[1], top[0], top[2]] : top.length === 2 ? [top[1], top[0]] : top;
     html += `<div class="podium">${order
-      .map((x) => `<div class="pod p${Math.min(3, x.place)}${x.i === me ? ' you' : ''}"><span class="medal">${medal(x.place)}</span><b>${esc(x.name)}</b><small>${x.dist} m</small><small>${esc(t('race.how', { s: x.time, r: raceReason(x.reason) }))}</small><i>${x.place}</i></div>`)
+      .map((x) => `<div class="pod p${Math.min(3, x.place)}${x.i === me ? ' you' : ''}"><span class="medal">${medal(x.place)}</span><b>${esc(x.name)}</b><small>${x.dist} m</small><small>${esc(t('race.how', { s: x.time, r: raceReason(x.reason) }))}</small><i>${x.place}</i>${x.payout > 0 ? `<small>${esc(t('race.prizeChip', { n: x.payout }))}</small>` : ''}</div>`)
       .join('')}</div>`;
     const rest = S.slice(3, 8);
     const meRow = S.findIndex((x) => x.i === me);
@@ -692,7 +701,7 @@ export class UI {
     if (S.some((x, i) => S.slice(0, i).some((y) => y.place < x.place && y.dist < x.dist))) html += `<p class="note">${esc(t('race.aliveRule'))}</p>`;
     html += m.voided
       ? `<div class="race-pay"><span>↩️ ${esc(t('race.refundChip'))}</span></div>`
-      : `<div class="race-pay"><span>🏆 ${esc(t('race.prizeChip', { n: m.prize }))}</span>${m.house ? `<span>🏦 ${esc(t('race.feeChip', { n: m.house }))}</span>` : `<span>🔥 ${esc(t('race.burnChip', { n: m.burned }))}</span>`}</div>`;
+      : `<div class="race-pay"><span>🏆 ${esc(t('race.prizeChip', { n: m.prize }))}</span>${m.house ? `<span>🏦 ${esc(t('race.feeChip', { n: m.house }))}</span>` : m.burned ? `<span>🔥 ${esc(t('race.burnChip', { n: m.burned }))}</span>` : ''}</div>`;
     return html;
   }
 
@@ -1369,7 +1378,7 @@ export class UI {
     }
     const [title, info, destination] = topics[selected];
     const instruction = { 'how.jumping': 'how.jump.h', 'how.grabs': 'how.grab.h', 'how.obstacles': 'how.avoid.h' }[title];
-    const content = info ? `<p>${esc(t(info))}</p>` : `<ul class="practice-skills">${checklist}</ul>`;
+    const content = info ? `<p>${esc(info === 'race.rules' ? this.raceRules() : t(info))}</p>` : `<ul class="practice-skills">${checklist}</ul>`;
     const linkLabel = { ranks: 'nav.ranks', missions: 'nav.missions', shop: 'nav.riders', race: 'race.title' };
     body.innerHTML = `<button id="guideBack" class="guide-back">‹ ${esc(t('how.topics'))}</button>
       <section class="guide-detail"><h3 id="guideHeading" tabindex="-1">${esc(t(instruction || title))}</h3>${content}</section>` +
